@@ -1,0 +1,35 @@
+{
+    "name": "Analytica CAS - Computer Algebra System",
+    "short_name": "Analytica CAS",
+    "description": "Sistema di algebra computazionale completo.",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "orientation": "any",
+    "background_color": "#667eea",
+    "theme_color": "#667eea",
+    "lang": "it",
+    "icons": [
+        { "src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+        { "src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+        { "src": "/static/icons/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+        { "src": "/static/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    ],
+    "shortcuts": [
+        {
+            "name": "Risolvi Equazione",
+            "short_name": "Equazioni",
+            "url": "/?tab=equations"
+        },
+        {
+            "name": "Grafici 3D",
+            "short_name": "Grafici 3D",
+            "url": "/?tab=plot3d"
+        },
+        {
+            "name": "Frattali",
+            "short_name": "Frattali",
+            "url": "/?tab=fractal"
+        }
+    ]
+}
