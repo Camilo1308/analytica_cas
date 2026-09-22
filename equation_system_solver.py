@@ -1,26 +1,25 @@
 """
-Risolutore di sistemi di equazioni (lineari, non lineari, simbolici).
+Risolutore di sistemi di equazioni (lineari, non lineari, simbolici, differenziali).
 
 Strategie:
-- Lineari: linsolve (SymPy) — veloce, restituisce forma parametrica
-- Non lineari: solve / nonlinsolve (SymPy) — gestisce prodotti, potenze, trig
-- Misti: solve generico
-- Fallback: Wolfram Engine (se disponibile) via Solve
-- Con parametri simbolici: solve con variabili e parametri separati
-
-Ritorna sempre:
-- success: bool
-- solutions: lista di dict {variabile: valore}
-- solutions_latex: lista di stringhe LaTeX
-- is_linear: bool
-- is_determined: bool (numero equazioni = numero incognite)
-- has_infinite: bool (sistema sottodeterminato)
-- has_none: bool (sistema impossibile)
-- steps: passaggi didattici
+- Classificazione automatica (Fase 1)
+- Sistemi differenziali → DifferentialSolver (SymPy dsolve + fallback numerico)
+- Sistemi polinomiali → PolynomialSolver (Gröbner basis)
+- Sistemi lineari → linsolve
+- Sistemi non lineari → solve / nonlinsolve
+- Fallback: Wolfram Engine (se disponibile)
+- Cache dei risultati (Fase 4)
+- Verifica delle soluzioni (Fase 3)
 """
 
 import traceback
 from typing import Dict, Any, List, Optional, Tuple
+
+from input_normalizer import InputNormalizer, split_equation, parse_variables
+from system_classifier import SystemClassifier
+from polynomial_solver import PolynomialSolver, solve_polynomial_system
+from result_cache import cache
+from differential_solver import DifferentialSolver, solve_differential_system
 
 
 def _try_import_sympy():
@@ -30,6 +29,10 @@ def _try_import_sympy():
     except ImportError:
         return None
 
+
+# =============================================================================
+# WOLFRAM FALLBACK
+# =============================================================================
 
 def _try_wolfram_solve(equations_str: List[str], variables: List[str]) -> Optional[Dict[str, Any]]:
     """
@@ -45,17 +48,16 @@ def _try_wolfram_solve(equations_str: List[str], variables: List[str]) -> Option
             return None
 
         # ---------------------------------------------------------------------
-        # 1) Converti ogni equazione in sintassi Wolfram
+        # Converti ogni equazione in sintassi Wolfram
         # ---------------------------------------------------------------------
         wl_equations = []
         for eq in equations_str:
-            wl_eq = _convert_to_wolfram_syntax(eq)
+            wl_eq = InputNormalizer.to_wolfram(eq)
             wl_equations.append(wl_eq)
 
         eqs_wl = ", ".join(wl_equations)
         vars_wl = ", ".join(variables)
 
-        # Log per debug
         print(f"\n{'='*60}")
         print(f"[system_solver] WOLFRAM DEBUG")
         print(f"{'='*60}")
@@ -143,16 +145,13 @@ def _try_wolfram_solve(equations_str: List[str], variables: List[str]) -> Option
             print(f"[system_solver] NSolve eccezione: {e}")
 
         # ---------------------------------------------------------------------
-        # Tentativo 3: FindRoot con vari punti iniziali
+        # Tentativo 3: FindRoot con guess dinamici
         # ---------------------------------------------------------------------
-        initial_guesses = [
-            "{{x, 0.5}, {y, 0.2}}",
-            "{{x, 1}, {y, 1}}",
-            "{{x, -1}, {y, 1}}",
-            "{{x, 2}, {y, 2}}",
-            "{{x, -2}, {y, 2}}",
-            "{{x, 0}, {y, 0}}",
-        ]
+        guess_values = [0.5, 1, -1, 2, -2, 0]
+        initial_guesses = []
+        for val in guess_values:
+            guess = "{" + ", ".join(f"{{{v}, {val}}}" for v in variables) + "}"
+            initial_guesses.append(guess)
 
         for guess in initial_guesses:
             cmd_fr = f"FindRoot[{{{eqs_wl}}}, {guess}]"
@@ -204,116 +203,16 @@ def _try_wolfram_solve(equations_str: List[str], variables: List[str]) -> Option
         return None
 
 
-def _convert_to_wolfram_syntax(expr_str: str) -> str:
-    """
-    Converte una stringa dall'utente in sintassi Wolfram Language.
-
-    Conversioni:
-        sin(x)  → Sin[x]
-        cos(x)  → Cos[x]
-        tan(x)  → Tan[x]
-        exp(x)  → Exp[x]
-        log(x)  → Log[x]
-        ln(x)   → Log[x]
-        sqrt(x) → Sqrt[x]
-        abs(x)  → Abs[x]
-        pi      → Pi
-        e       → E
-        =       → == (uguaglianza)
-    """
-    import re
-
-    s = expr_str.strip()
-
-    # -------------------------------------------------------------------------
-    # 1) Converti '=' in '==' (ma non '==', '<=', '>=', '!=')
-    # -------------------------------------------------------------------------
-    s = re.sub(r'(?<![<>=!])=(?!=)', '==', s)
-
-    # -------------------------------------------------------------------------
-    # 2) Mappa funzioni comuni → sintassi Wolfram
-    #    Prima sostituisci l'apertura, poi la chiusura corrispondente.
-    #
-    #    Strategia: trova il pattern `nomefunzione( ... )` con parentesi
-    #    bilanciate e sostituisci con `NomeFunzione[ ... ]`.
-    # -------------------------------------------------------------------------
-
-    functions_map = {
-        'sin': 'Sin',
-        'cos': 'Cos',
-        'tan': 'Tan',
-        'sec': 'Sec',
-        'csc': 'Csc',
-        'cot': 'Cot',
-        'asin': 'ArcSin',
-        'acos': 'ArcCos',
-        'atan': 'ArcTan',
-        'asec': 'ArcSec',
-        'acsc': 'ArcCsc',
-        'acot': 'ArcCot',
-        'sinh': 'Sinh',
-        'cosh': 'Cosh',
-        'tanh': 'Tanh',
-        'sech': 'Sech',
-        'csch': 'Csch',
-        'coth': 'Coth',
-        'asinh': 'ArcSinh',
-        'acosh': 'ArcCosh',
-        'atanh': 'ArcTanh',
-        'asech': 'ArcSech',
-        'acsch': 'ArcCsch',
-        'acoth': 'ArcCoth',
-        'exp': 'Exp',
-        'log': 'Log',
-        'ln': 'Log',
-        'sqrt': 'Sqrt',
-        'cbrt': 'CubeRoot',
-        'abs': 'Abs',
-    }
-
-    # Sostituisci `funzione(...)` con `NomeFunzione[...]`
-    # Nota: gestiamo parentesi annidate con un approccio iterativo semplice.
-    for fn_name, wl_name in functions_map.items():
-        # Pattern: nomefunzione( ... ) — cattura argomenti non annidati
-        # Ripetiamo la sostituzione finché ci sono match (per gestire annidamenti)
-        pattern = rf'\b{fn_name}\s*\(([^()]*)\)'
-        while True:
-            new_s = re.sub(pattern, rf'{wl_name}[\1]', s)
-            if new_s == s:
-                break
-            s = new_s
-
-    # -------------------------------------------------------------------------
-    # 3) Sostituisci pi greco con Pi (standalone)
-    # -------------------------------------------------------------------------
-    s = re.sub(r'\bpi\b', 'Pi', s)
-
-    # -------------------------------------------------------------------------
-    # 4) Sostituisci 'e' standalone (numero di Eulero) con E
-    #    Attenzione: non toccare 'e' dentro parole come 'exp', 'sinh', ecc.
-    # -------------------------------------------------------------------------
-    s = re.sub(r'(?<![a-zA-Z])e(?![a-zA-Z])', 'E', s)
-
-    return s
-
+# =============================================================================
+# FUNZIONE PRINCIPALE
+# =============================================================================
 
 def solve_equation_system(equations_str: List[str], variables: List[str],
-                          use_wolfram: bool = False) -> Dict[str, Any]:
+                          use_wolfram: bool = False,
+                          allow_complex: bool = True,
+                          initial_conditions: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """
-    Risolve un sistema di equazioni.
-
-    Parametri
-    ---------
-    equations_str : list of str
-        Lista di equazioni come stringhe, es. ["x + y = 5", "x - y = 1"]
-    variables : list of str
-        Lista di variabili incognite, es. ["x", "y"]
-    use_wolfram : bool
-        Se True, prova prima Wolfram Engine
-
-    Ritorna
-    -------
-    dict con success, solutions, solutions_latex, method, steps, ecc.
+    Risolve un sistema di equazioni (algebriche o differenziali).
     """
     sp = _try_import_sympy()
     if sp is None:
@@ -321,53 +220,111 @@ def solve_equation_system(equations_str: List[str], variables: List[str],
 
     try:
         # ---------------------------------------------------------------------
-        # 1) Parse delle variabili
+        # 0) Cache lookup
         # ---------------------------------------------------------------------
-        symbols = [sp.Symbol(v.strip(), real=True) for v in variables]
-        sym_dict = {v.strip(): sym for v, sym in zip(variables, symbols)}
+        cache_options = {
+            'allow_complex': allow_complex,
+            'use_wolfram': use_wolfram,
+            'has_ic': bool(initial_conditions),
+        }
+        cache_key = cache.make_key(equations_str, variables, cache_options)
+        cached_result = cache.get(cache_key)
+        if cached_result is not None:
+            cached_result['from_cache'] = True
+            return cached_result
 
         # ---------------------------------------------------------------------
-        # 2) Parse delle equazioni
+        # 1) Normalizzazione variabili e classificazione
         # ---------------------------------------------------------------------
-        equations = []
-        steps = [f"\\text{{Sistema di {len(equations_str)} equazioni in {len(symbols)} incognite}}"]
+        variables = parse_variables(variables)
 
-        for eq_str in equations_str:
-            eq_str_clean = eq_str.strip()
-            if not eq_str_clean:
-                continue
+        classification = SystemClassifier.classify(equations_str, variables, sp)
 
-            if '=' in eq_str_clean:
-                left_str, right_str = eq_str_clean.split('=', 1)
-                left = sp.sympify(left_str.strip(), locals=sym_dict)
-                right = sp.sympify(right_str.strip(), locals=sym_dict)
-                equations.append(sp.Eq(left, right))
-            else:
-                # Assume = 0
-                expr = sp.sympify(eq_str_clean, locals=sym_dict)
-                equations.append(sp.Eq(expr, 0))
+        if classification['errors']:
+            for err in classification['errors']:
+                print(f"[system_solver] {err}")
 
+        symbols = classification['symbols']
+        equations = classification['equations']
+        sym_dict = {str(sym): sym for sym in symbols}
+
+        # ---------------------------------------------------------------------
+        # 2) ROUTING DIFFERENZIALE PRIORITARIO
+        # Va fatto PRIMA del check "equations vuoto", perché per i sistemi
+        # differenziali le equazioni non vengono parsate con SymPy.
+        # ---------------------------------------------------------------------
+        if classification.get('has_differential', False):
+            try:
+                diff_result = DifferentialSolver.solve(
+                    equations_str, symbols, sp,
+                    independent_var='t',
+                    initial_conditions=initial_conditions,
+                    use_wolfram=use_wolfram,
+                )
+            except Exception as e_diff:
+                traceback.print_exc()
+                diff_result = {
+                    'success': False,
+                    'error': f'DifferentialSolver eccezione: {e_diff}',
+                }
+
+            # Arricchisci con metadati
+            diff_result.update({
+                'is_linear': classification.get('is_linear', False),
+                'is_square': classification.get('is_square', False),
+                'n_equations': classification.get('n_equations', 0),
+                'n_variables': classification.get('n_variables', len(symbols)),
+                'equations_latex': equations_str,
+                'variables': variables,
+                'system_type': 'differential',
+                'from_cache': False,
+            })
+
+            if diff_result.get('success'):
+                try:
+                    cache.set(cache_key, dict(diff_result))
+                except Exception as e_cache:
+                    print(f"[cache] Save error: {e_cache}")
+
+            return diff_result
+
+        # ---------------------------------------------------------------------
+        # 3) Check per sistemi algebrici
+        # ---------------------------------------------------------------------
         if not equations:
-            return {'success': False, 'error': 'Nessuna equazione valida'}
+            return {
+                'success': False,
+                'error': 'Nessuna equazione valida',
+                'errors': classification['errors'],
+            }
 
-        steps.append(
-            "\\text{Equazioni: } " + ", \\; ".join(sp.latex(eq) for eq in equations)
-        )
+        steps = [
+            f"\\text{{Sistema di {len(equations)} equazioni "
+            f"in {len(symbols)} incognite}}"
+        ]
 
-        # ---------------------------------------------------------------------
-        # 3) Classificazione: lineare o non lineare
-        # ---------------------------------------------------------------------
-        is_linear = _is_linear_system(equations, symbols, sp)
+        is_linear = classification['is_linear']
+        n_eq = classification['n_equations']
+        n_var = classification['n_variables']
+        is_square = classification['is_square']
 
-        # Verifica determinato/sovradeterminato/sottodeterminato
-        n_eq = len(equations)
-        n_var = len(symbols)
-        is_square = (n_eq == n_var)
+        # Info classificazione
+        type_labels = {
+            'linear': 'lineare',
+            'polynomial': f"polinomiale (grado {classification['degree']})",
+            'trigonometric': 'trigonometrico',
+            'transcendental': 'trascendente',
+            'differential': 'differenziale',
+            'mixed': 'misto',
+            'generic': 'generico',
+        }
+        type_label = type_labels.get(classification['type'], classification['type'])
+        steps.append(f"\\text{{Sistema {type_label}}}")
 
-        if is_linear:
-            steps.append("\\text{Sistema lineare}")
-        else:
-            steps.append("\\text{Sistema non lineare}")
+        if classification['has_trig']:
+            steps.append("\\text{Contiene funzioni trigonometriche}")
+        if classification['has_transcendental']:
+            steps.append("\\text{Contiene funzioni trascendenti}")
 
         if n_eq < n_var:
             steps.append(f"\\text{{Sistema sottodeterminato ({n_eq} eq, {n_var} incognite)}}")
@@ -375,7 +332,56 @@ def solve_equation_system(equations_str: List[str], variables: List[str],
             steps.append(f"\\text{{Sistema sovradeterminato ({n_eq} eq, {n_var} incognite)}}")
 
         # ---------------------------------------------------------------------
-        # 4) Tentativo Wolfram (opzionale)
+        # 4) Routing per sistemi polinomiali
+        # ---------------------------------------------------------------------
+        system_type = classification['type']
+        subtypes = classification['subtypes']
+
+        if system_type == 'polynomial' or 'polynomial' in subtypes:
+            try:
+                poly_result = PolynomialSolver.solve(
+                    equations, symbols, sp,
+                    timeout_seconds=30,
+                    use_wolfram=use_wolfram,
+                    allow_complex=allow_complex,
+                    verify=True,
+                )
+            except Exception as e_poly:
+                traceback.print_exc()
+                poly_result = {
+                    'success': False,
+                    'error': f'PolynomialSolver eccezione: {e_poly}',
+                }
+
+            if poly_result.get('success'):
+                poly_result.update({
+                    'is_linear': is_linear,
+                    'is_square': is_square,
+                    'n_equations': n_eq,
+                    'n_variables': n_var,
+                    'equations_latex': [sp.latex(eq) for eq in equations],
+                    'variables': variables,
+                    'system_type': system_type,
+                    'from_cache': False,
+                })
+                try:
+                    poly_result['solutions_latex'] = PolynomialSolver.format_solutions_latex(
+                        poly_result.get('solutions', []), symbols, sp
+                    )
+                except Exception as e_latex:
+                    print(f"[system_solver] Errore formattazione LaTeX: {e_latex}")
+                try:
+                    cache.set(cache_key, dict(poly_result))
+                except Exception as e_cache:
+                    print(f"[cache] Save error: {e_cache}")
+                return poly_result
+            else:
+                steps.append(
+                    f"\\text{{PolynomialSolver: {poly_result.get('error', 'fallito')}}}"
+                )
+
+        # ---------------------------------------------------------------------
+        # 5) Tentativo Wolfram (opzionale)
         # ---------------------------------------------------------------------
         if use_wolfram:
             wolfram_result = _try_wolfram_solve(equations_str, variables)
@@ -387,6 +393,7 @@ def solve_equation_system(equations_str: List[str], variables: List[str],
                     'n_variables': n_var,
                     'equations_latex': [sp.latex(eq) for eq in equations],
                     'variables': variables,
+                    'from_cache': False,
                 })
                 return wolfram_result
             elif wolfram_result:
@@ -395,23 +402,21 @@ def solve_equation_system(equations_str: List[str], variables: List[str],
                 )
 
         # ---------------------------------------------------------------------
-        # 5) Risoluzione con SymPy
+        # 6) Risoluzione con SymPy (fallback generale)
         # ---------------------------------------------------------------------
         try:
             if is_linear:
-                # Prova linsolve per sistemi lineari
                 solution_set = sp.linsolve(equations, symbols)
             else:
-                # solve per non lineari
                 sol_raw = sp.solve(equations, symbols, dict=True)
                 if not sol_raw:
-                    # Prova nonlinsolve
                     solution_set = sp.nonlinsolve(equations, symbols)
                 else:
-                    # Converti lista di dict in formato uniforme
-                    solution_set = [tuple(sol.get(sym, sym) for sym in symbols) for sol in sol_raw]
+                    solution_set = [
+                        tuple(sol.get(sym, sym) for sym in symbols)
+                        for sol in sol_raw
+                    ]
 
-            # Normalizza solution_set in una lista di tuple
             solutions_list = _normalize_solution_set(solution_set, symbols, sp)
 
         except Exception as e_solve:
@@ -419,13 +424,14 @@ def solve_equation_system(equations_str: List[str], variables: List[str],
                 'success': False,
                 'error': f'Errore nella risoluzione: {e_solve}',
                 'steps': steps,
+                'from_cache': False,
             }
 
         # ---------------------------------------------------------------------
-        # 6) Analisi del risultato
+        # 7) Analisi del risultato
         # ---------------------------------------------------------------------
         if not solutions_list:
-            return {
+            result = {
                 'success': True,
                 'solutions': [],
                 'solutions_latex': ["\\text{Nessuna soluzione}"],
@@ -439,16 +445,22 @@ def solve_equation_system(equations_str: List[str], variables: List[str],
                 'steps': steps + ["\\text{Il sistema non ha soluzioni}"],
                 'equations_latex': [sp.latex(eq) for eq in equations],
                 'variables': variables,
+                'conditions': [],
+                'from_cache': False,
             }
+            try:
+                cache.set(cache_key, dict(result))
+            except Exception:
+                pass
+            return result
 
-        # Verifica se è sottodeterminato (contiene parametri liberi)
         has_free_params = any(
             any(sol.free_symbols - set(symbols) for sol in tup)
             for tup in solutions_list
         ) if solutions_list else False
 
         # ---------------------------------------------------------------------
-        # 7) Formattazione LaTeX
+        # 8) Formattazione LaTeX
         # ---------------------------------------------------------------------
         solutions_dict_list = []
         solutions_latex_list = []
@@ -462,11 +474,9 @@ def solve_equation_system(equations_str: List[str], variables: List[str],
             solutions_dict_list.append(sol_dict)
             solutions_latex_list.append(" \\quad ".join(parts))
 
-        steps.append(
-            f"\\text{{Trovate {len(solutions_list)} soluzioni}}"
-        )
+        steps.append(f"\\text{{Trovate {len(solutions_list)} soluzioni}}")
 
-        return {
+        final_result = {
             'success': True,
             'solutions': solutions_dict_list,
             'solutions_latex': solutions_latex_list,
@@ -480,7 +490,19 @@ def solve_equation_system(equations_str: List[str], variables: List[str],
             'steps': steps,
             'equations_latex': [sp.latex(eq) for eq in equations],
             'variables': variables,
+            'conditions': [],
+            'from_cache': False,
         }
+
+        try:
+            cache_safe = dict(final_result)
+            cache_safe.pop('equations', None)
+            cache_safe.pop('symbols', None)
+            cache.set(cache_key, cache_safe)
+        except Exception as e:
+            print(f"[cache] Errore salvataggio: {e}")
+
+        return final_result
 
     except Exception as e:
         traceback.print_exc()
@@ -508,12 +530,9 @@ def _is_linear_system(equations, symbols, sp) -> bool:
                 except Exception:
                     return False
 
-            # Verifica prodotti tra simboli
             for term in sp.Add.make_args(expr):
                 syms_in_term = term.free_symbols & set(symbols)
                 if len(syms_in_term) > 1:
-                    # Prodotto di più variabili → non lineare
-                    # A meno che non sia coefficiente numerico × variabile
                     return False
         return True
     except Exception:
@@ -521,15 +540,12 @@ def _is_linear_system(equations, symbols, sp) -> bool:
 
 
 def _normalize_solution_set(solution_set, symbols, sp) -> List:
-    """
-    Normalizza il risultato di linsolve/solve in una lista di tuple.
-    """
+    """Normalizza il risultato di linsolve/solve in una lista di tuple."""
     result = []
 
     if solution_set is None:
         return []
 
-    # Caso linsolve: FiniteSet di tuple
     if hasattr(solution_set, '__iter__'):
         for item in solution_set:
             if isinstance(item, tuple):

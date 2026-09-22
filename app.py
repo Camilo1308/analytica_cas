@@ -783,36 +783,83 @@ def calculate():
             except Exception as e:
                 result_latex = f"\\text{{Errore: {e}}}"
         
-        # =====================================================================
-        # SISTEMI DI EQUAZIONI
-        # =====================================================================
         elif action == 'solve_equation_system':
             try:
                 eqs_raw = data.get('system_equations', [])
                 vars_raw = data.get('system_variables', 'x, y')
                 use_wolfram = bool(data.get('system_use_wolfram', False))
+                ic_raw = data.get('system_initial_conditions', '')
+                allow_complex_sol = data.get('allow_complex_solutions', True)
 
-                # Parse: lista di equazioni (una per riga)
+                # -----------------------------------------------------------------
+                # Parsing delle equazioni
+                # -----------------------------------------------------------------
                 if isinstance(eqs_raw, str):
-                    equations_list = [line.strip() for line in eqs_raw.split('\n') if line.strip()]
+                    equations_list = [
+                        line.strip() for line in eqs_raw.split('\n')
+                        if line.strip()
+                    ]
                 else:
-                    equations_list = [str(e).strip() for e in eqs_raw if str(e).strip()]
+                    equations_list = [
+                        str(e).strip() for e in eqs_raw if str(e).strip()
+                    ]
 
-                # Parse: variabili separate da virgola o spazio
+                # -----------------------------------------------------------------
+                # Parsing delle variabili
+                # -----------------------------------------------------------------
                 if isinstance(vars_raw, str):
-                    variables_list = [v.strip() for v in re.split(r'[,\s]+', vars_raw) if v.strip()]
+                    variables_list = [
+                        v.strip() for v in re.split(r'[,\s]+', vars_raw)
+                        if v.strip()
+                    ]
                 else:
-                    variables_list = [str(v).strip() for v in vars_raw if str(v).strip()]
+                    variables_list = [
+                        str(v).strip() for v in vars_raw if str(v).strip()
+                    ]
 
+                # -----------------------------------------------------------------
+                # Parsing delle condizioni iniziali
+                # Formato atteso: "x(0) = 1, y(0) = 0" oppure una per riga
+                # -----------------------------------------------------------------
+                initial_conditions = {}
+                if ic_raw and ic_raw.strip():
+                    ic_parts = re.split(r'[,\n]+', ic_raw.strip())
+                    for ic_part in ic_parts:
+                        ic_part = ic_part.strip()
+                        if not ic_part:
+                            continue
+                        m_ic = re.match(
+                            r"([a-zA-Z_][a-zA-Z0-9_]*)\s*(?:\'*)?\s*"
+                            r"\(\s*[^)]+\s*\)\s*=\s*(.+)",
+                            ic_part
+                        )
+                        if m_ic:
+                            func_name = m_ic.group(1)
+                            value = m_ic.group(2).strip()
+                            initial_conditions[func_name] = value
+
+                print(f"[system] IC parsate: {initial_conditions}")
+
+                # -----------------------------------------------------------------
+                # Risoluzione
+                # -----------------------------------------------------------------
                 if not equations_list:
                     result_latex = "\\text{Errore: nessuna equazione inserita}"
                 elif not variables_list:
                     result_latex = "\\text{Errore: nessuna variabile specificata}"
                 else:
-                    result = solve_equation_system(equations_list, variables_list, use_wolfram)
+                    result = solve_equation_system(
+                        equations_list,
+                        variables_list,
+                        use_wolfram,
+                        allow_complex=allow_complex_sol,
+                        initial_conditions=initial_conditions if initial_conditions else None,
+                    )
 
                     if not result.get('success'):
-                        result_latex = f"\\text{{Errore: {result.get('error', '?')}}}"
+                        result_latex = (
+                            f"\\text{{Errore: {result.get('error', '?')}}}"
+                        )
                         if result.get('steps'):
                             steps_didattici = result['steps']
                     else:
@@ -824,6 +871,11 @@ def calculate():
                         else:
                             tipo = 'Non lineare'
 
+                        # Aggiungi info sul tipo di sistema
+                        system_type = result.get('system_type', '')
+                        if system_type == 'differential':
+                            tipo = 'Differenziale'
+
                         result_latex = f"\\text{{Sistema {tipo}}}"
 
                         if result.get('n_equations') and result.get('n_variables'):
@@ -834,21 +886,27 @@ def calculate():
 
                         # Stato
                         if result.get('has_none'):
-                            result_latex += " \\\\[0.5em] \\boxed{\\text{Impossibile (nessuna soluzione)}}"
+                            result_latex += (
+                                " \\\\[0.5em] "
+                                "\\boxed{\\text{Impossibile (nessuna soluzione)}}"
+                            )
                             response_extras = {
                                 'system_linear': result.get('is_linear', False),
                                 'system_none': True,
                                 'method': result.get('method', ''),
                             }
                         elif result.get('has_infinite'):
-                            result_latex += " \\\\[0.5em] \\text{(infinite soluzioni, parametriche)}"
-                            
+                            result_latex += (
+                                " \\\\[0.5em] "
+                                "\\text{(infinite soluzioni, parametriche)}"
+                            )
+
                             sols_latex = result.get('solutions_latex', [])
                             if sols_latex:
                                 result_latex += " \\\\[0.5em]"
                                 for sol in sols_latex:
                                     result_latex += f"\\\\[0.3em] {sol}"
-                            
+
                             response_extras = {
                                 'system_linear': result.get('is_linear', False),
                                 'system_infinite': True,
@@ -860,22 +918,42 @@ def calculate():
                                 result_latex += " \\\\[0.5em]"
                                 for i, sol in enumerate(sols_latex, 1):
                                     if len(sols_latex) > 1:
-                                        result_latex += f"\\\\[0.3em] \\text{{Soluzione {i}: }} {sol}"
+                                        result_latex += (
+                                            f"\\\\[0.3em] "
+                                            f"\\text{{Soluzione {i}: }} {sol}"
+                                        )
                                     else:
-                                        result_latex += f"\\\\[0.3em] \\boxed{{ {sol} }}"
-                            
+                                        result_latex += (
+                                            f"\\\\[0.3em] \\boxed{{ {sol} }}"
+                                        )
+
                             response_extras = {
                                 'system_linear': result.get('is_linear', False),
                                 'system_none': False,
                                 'method': result.get('method', ''),
                             }
 
+                        # Condizioni di validità
+                        conditions = result.get('conditions', [])
+                        if conditions:
+                            response_extras['conditions'] = conditions
+
+                        # Warning
+                        if result.get('warnings'):
+                            response_extras['warnings'] = result['warnings']
+
                         # Engine info
                         if result.get('engine') == 'wolfram':
-                            result_latex += " \\\\[0.3em] \\text{(Wolfram Engine)}"
+                            result_latex += (
+                                " \\\\[0.3em] \\text{(Wolfram Engine)}"
+                            )
                             response_extras['engine'] = 'wolfram'
                         else:
                             response_extras['engine'] = 'sympy'
+
+                        # Plot data (per ODE numeriche)
+                        if result.get('plot_data'):
+                            plot_data = result['plot_data']
 
             except Exception as e_sys:
                 traceback.print_exc()

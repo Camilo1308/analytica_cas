@@ -1,30 +1,69 @@
-# test_functions.py
-from expressions import Variable
-from functions import Floor, Ceil, Round, Erf, Erfc, Sinc, Beta, LogGamma, Si, Ci, Ei, Li
-from expressions import Constant
+# test_fase5.py
+import sympy as sp
+from differential_solver import DifferentialSolver, solve_differential_system
 
-x = Variable('x')
+print("=" * 70)
+print("TEST Fase 5: DifferentialSolver")
+print("=" * 70)
 
-# Test evaluate
-print("floor(2.7) =", Floor(Constant(2.7)).evaluate({}))          # 2
-print("ceil(2.1)  =", Ceil(Constant(2.1)).evaluate({}))            # 3
-print("erf(1)     =", Erf(Constant(1)).evaluate({}))               # 0.8427...
-print("erfc(1)    =", Erfc(Constant(1)).evaluate({}))              # 0.1573...
-print("sinc(0)    =", Sinc(Constant(0)).evaluate({}))              # 1.0
-print("sinc(π/2)  =", Sinc(Constant(1.5708)).evaluate({}))         # 0.6366...
-print("B(2,3)     =", Beta(Constant(2), Constant(3)).evaluate({})) # 0.0833...
-print("lnΓ(5)     =", LogGamma(Constant(5)).evaluate({}))          # 3.178...
-print("Si(π)      =", Si(Constant(3.14159)).evaluate({}))          # 1.8519...
-print("Ci(1)      =", Ci(Constant(1)).evaluate({}))                # 0.3374...
-print("Ei(1)      =", Ei(Constant(1)).evaluate({}))                # 1.8951...
-print("Li(10)     =", Li(Constant(10)).evaluate({}))               # 6.1656...
+# ---------------------------------------------------------------------------
+# Test 1: ODE lineare del primo ordine (y' = y)
+# ---------------------------------------------------------------------------
+print("\n[Test 1] ODE singola: y' = y")
+y_sym = sp.Symbol('y')
+result = solve_differential_system(["y' = y"], [y_sym])
+print(f"  success: {result['success']}")
+print(f"  method: {result.get('method', 'N/A')}")
+print(f"  solutions_latex: {result.get('solutions_latex', [])}")
 
-# Test diff
-print("d/dx erf(x)  =", Erf(x).diff('x').to_latex())
-print("d/dx sinc(x) =", Sinc(x).diff('x').to_latex())
-print("d/dx Si(x)   =", Si(x).diff('x').to_latex())
-print("d/dx lnΓ(x)  =", LogGamma(x).diff('x').to_latex())
+# ---------------------------------------------------------------------------
+# Test 2: Sistema lineare 2x2
+# ---------------------------------------------------------------------------
+print("\n[Test 2] Sistema lineare: x' = y, y' = -x")
+x_sym = sp.Symbol('x')
+y_sym = sp.Symbol('y')
+result = solve_differential_system(
+    ["x' = y", "y' = -x"],
+    [x_sym, y_sym],
+)
+print(f"  success: {result['success']}")
+print(f"  method: {result.get('method', 'N/A')}")
+print(f"  n_solutions: {result.get('n_solutions', 0)}")
+for sol in result.get('solutions_latex', []):
+    print(f"    {sol}")
 
-# Test simplify
-print("floor(2.7) semplificato =", Floor(Constant(2.7)).simplify())
-print("erf(0) semplificato     =", Erf(Constant(0)).simplify())
+# ---------------------------------------------------------------------------
+# Test 3: ODE non lineare (fallback numerico)
+# ---------------------------------------------------------------------------
+print("\n[Test 3] ODE non lineare: y' = y^2 (con IC y(0)=1)")
+y_sym = sp.Symbol('y')
+result = solve_differential_system(
+    ["y' = y^2"],
+    [y_sym],
+    initial_conditions={'y': '1'},
+)
+print(f"  success: {result['success']}")
+print(f"  method: {result.get('method', 'N/A')}")
+if result.get('plot_data'):
+    print(f"  plot_data presente: {len(result['plot_data'].get('traces', []))} traces")
+
+# ---------------------------------------------------------------------------
+# Test 4: Cache
+# ---------------------------------------------------------------------------
+print("\n[Test 4] Cache")
+import time
+t0 = time.time()
+r1 = solve_differential_system(["y' = y"], [y_sym])
+t1 = time.time() - t0
+
+t0 = time.time()
+r2 = solve_differential_system(["y' = y"], [y_sym])
+t2 = time.time() - t0
+
+print(f"  Prima: {t1*1000:.1f}ms (from_cache={r1.get('from_cache', False)})")
+print(f"  Seconda: {t2*1000:.1f}ms (from_cache={r2.get('from_cache', False)})")
+
+print()
+print("=" * 70)
+print("Fine test Fase 5")
+print("=" * 70)

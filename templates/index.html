@@ -950,6 +950,10 @@
                 <button class="func-btn" onclick="addFunc('pi')">π</button>
                 <button class="func-btn" onclick="addFunc('e')">e</button>
                 <button class="func-btn" onclick="addFunc('^')">^</button>
+            </div>
+
+            <div class="section-title">🔬 Funzioni Speciali</div>
+            <div class="functions-grid">
                 <button class="func-btn" onclick="addFunc('floor()')">⌊x⌋</button>
                 <button class="func-btn" onclick="addFunc('ceil()')">⌈x⌉</button>
                 <button class="func-btn" onclick="addFunc('erf()')">erf</button>
@@ -1273,7 +1277,8 @@
             <div class="section-title" style="color: var(--system);">🔗 Sistemi di Equazioni</div>
             <div class="alert alert-info py-2 mb-2" style="font-size: 0.75rem;">
                 <i class="fas fa-info-circle me-1"></i>
-                Supporta <strong>sistemi lineari</strong>, <strong>non lineari</strong>, <strong>simbolici</strong> e <strong>con parametri</strong>.
+                Supporta <strong>sistemi lineari</strong>, <strong>non lineari</strong>, <strong>simbolici</strong>, 
+                <strong>con parametri</strong> e <strong>sistemi differenziali (ODE)</strong>.
             </div>
 
             <label class="param-label">Equazioni (una per riga)</label>
@@ -1327,20 +1332,55 @@ x - y = 1</textarea>
             </div>
 
             <div style="font-size:0.7rem; color:#64748b; margin:8px 0 4px; font-weight:600;">SIMBOLICI</div>
-            <div class="d-grid gap-2 mb-3">
+            <div class="d-grid gap-2 mb-2">
                 <button class="action-btn" style="background:#6c757d;font-size:0.72rem; padding:6px;" 
                         onclick="loadSystemExample('symbolic')">
                     Con parametri: a·x + b·y = c, d·x + e·y = f
                 </button>
             </div>
 
+            <div style="font-size:0.7rem; color:#64748b; margin:8px 0 4px; font-weight:600;">EQUAZIONI DIFFERENZIALI</div>
+            <div class="d-grid gap-2 mb-3">
+                <button class="action-btn" style="background:#8b5cf6;font-size:0.72rem; padding:6px;" 
+                        onclick="loadSystemExample('ode_simple')">
+                    ODE singola: y' = y
+                </button>
+                <button class="action-btn" style="background:#8b5cf6;font-size:0.72rem; padding:6px;" 
+                        onclick="loadSystemExample('ode_linear')">
+                    Sistema lineare: x' = y, y' = -x
+                </button>
+                <button class="action-btn" style="background:#8b5cf6;font-size:0.72rem; padding:6px;" 
+                        onclick="loadSystemExample('ode_cauchy')">
+                    Cauchy: y' = y, y(0) = 1
+                </button>
+                <button class="action-btn" style="background:#8b5cf6;font-size:0.72rem; padding:6px;" 
+                        onclick="loadSystemExample('ode_nonlinear')">
+                    Non lineare: y' = y^2, y(0) = 1
+                </button>
+            </div>
+
             <div class="section-title">🎯 Metodo di Risoluzione</div>
-            <div class="form-check form-switch small mb-3">
+            <div class="form-check form-switch small mb-2">
                 <input class="form-check-input" type="checkbox" id="system-use-wolfram">
                 <label class="form-check-label" for="system-use-wolfram">
                     Usa <strong>Wolfram Engine</strong> (se disponibile)
                 </label>
             </div>
+            <div class="form-check form-switch small mb-3">
+                <input class="form-check-input" type="checkbox" id="system-allow-complex" checked>
+                <label class="form-check-label" for="system-allow-complex">
+                    Includi <strong>soluzioni complesse</strong>
+                </label>
+            </div>
+
+            <div class="section-title">🔷 Condizioni Iniziali (opzionale)</div>
+            <div class="alert alert-info py-2 mb-2" style="font-size: 0.7rem;">
+                <i class="fas fa-info-circle me-1"></i>
+                Solo per <strong>sistemi di equazioni differenziali</strong>.
+                Sintassi: <code>x(0) = 1, y(0) = 0</code> (una per riga o separate da virgola).
+            </div>
+            <textarea id="system-initial-conditions" class="expression-input mb-2" 
+                      rows="2" placeholder="es: x(0) = 1, y(0) = 0"></textarea>
 
             <button class="action-btn action-btn-system w-100 mb-3" onclick="solveSystem()">
                 <i class="fas fa-play me-1"></i> Risolvi Sistema
@@ -1349,9 +1389,10 @@ x - y = 1</textarea>
             <div class="section-title">ℹ️ Info</div>
             <div class="small text-muted" style="font-size: 0.72rem;">
                 <div>• <strong>Lineari:</strong> metodo diretto (linsolve)</div>
-                <div>• <strong>Non lineari:</strong> solve/nonlinsolve</div>
+                <div>• <strong>Non lineari:</strong> solve/nonlinsolve con Gröbner</div>
                 <div>• <strong>Sottodeterminati:</strong> soluzione parametrica</div>
                 <div>• <strong>Impossibili:</strong> segnalati esplicitamente</div>
+                <div>• <strong>ODE:</strong> dsolve (simbolico) o RK45 (numerico)</div>
                 <div>• Una equazione per riga</div>
                 <div>• Variabili separate da virgola</div>
             </div>
@@ -2885,7 +2926,6 @@ x - y = 1</textarea>
 
         const text = await res.text();
 
-        // Body vuoto → il server non ha risposto con JSON
         if (!text || !text.trim()) {
             throw new Error(
                 `Il server ha restituito una risposta vuota (HTTP ${res.status}). ` +
@@ -2893,7 +2933,6 @@ x - y = 1</textarea>
             );
         }
 
-        // Prova a parsare
         let data;
         try {
             data = JSON.parse(text);
@@ -3671,7 +3710,27 @@ x - y = 1</textarea>
             'symbolic': {
                 eqs: "a*x + b*y = c\nd*x + e*y = f",
                 vars: "x, y"
-            }
+            },
+            'ode_simple': {
+                eqs: "y' = y",
+                vars: "y",
+                ics: ""
+            },
+            'ode_linear': {
+                eqs: "x' = y\ny' = -x",
+                vars: "x, y",
+                ics: ""
+            },
+            'ode_cauchy': {
+                eqs: "y' = y",
+                vars: "y",
+                ics: "y(0) = 1"
+            },
+            'ode_nonlinear': {
+                eqs: "y' = y^2",
+                vars: "y",
+                ics: "y(0) = 1"
+            },
         };
         
         const ex = examples[type];
@@ -3679,6 +3738,12 @@ x - y = 1</textarea>
         
         document.getElementById('system-input').value = ex.eqs;
         document.getElementById('system-vars').value = ex.vars;
+        
+        const icField = document.getElementById('system-initial-conditions');
+        if (icField) {
+            icField.value = ex.ics || '';
+        }
+        
         updateSystemPreview();
     }
 
@@ -3691,6 +3756,10 @@ x - y = 1</textarea>
         
         const varsText = document.getElementById('system-vars').value.trim() || 'x, y';
         const useWolfram = document.getElementById('system-use-wolfram').checked;
+        const allowComplex = document.getElementById('system-allow-complex')?.checked ?? true;
+        
+        const icField = document.getElementById('system-initial-conditions');
+        const icText = icField ? icField.value.trim() : '';
         
         const payload = {
             expression: eqsText,
@@ -3698,6 +3767,8 @@ x - y = 1</textarea>
             system_equations: eqsText,
             system_variables: varsText,
             system_use_wolfram: useWolfram,
+            system_initial_conditions: icText,
+            allow_complex_solutions: allowComplex,
             a: -10,
             b: 10,
             complex_mode: false
@@ -3874,7 +3945,8 @@ x - y = 1</textarea>
                 curx: 'sin(t) + 2*sin(2*t)',
                 cury: 'cos(t) - 2*cos(2*t)',
                 curz: '-sin(3*t)',
-                tmin: 0, tmax: 6.2832            },
+                tmin: 0, tmax: 6.2832
+            },
             'viviani': {
                 t: 'parametric_curve',
                 curx: '1 + cos(t)', cury: 'sin(t)', curz: '2*sin(t/2)',
@@ -4409,7 +4481,6 @@ x - y = 1</textarea>
         const poissonParams = document.getElementById('pde2d-poisson-params');
         const reactionParams = document.getElementById('pde2d-reaction-params');
         
-        // Default: mostra parametri tempo per heat/wave/reaction
         timeParams.style.display = 'block';
         poissonParams.style.display = 'none';
         reactionParams.style.display = 'none';
@@ -4523,7 +4594,6 @@ x - y = 1</textarea>
         const stepsContainer = document.getElementById('steps-container');
         const plotArea = document.getElementById('plot-area');
         
-        // UI di caricamento con progresso
         outputDiv.innerHTML = `
             <div style="text-align:center; padding: 20px;">
                 <div class="spinner-border text-primary mb-3"></div>
@@ -4553,9 +4623,8 @@ x - y = 1</textarea>
         let elapsed = 0;
         const startTime = Date.now();
         const pollInterval = 2000;
-        const maxWait = 15 * 60 * 1000; // 15 minuti
+        const maxWait = 15 * 60 * 1000;
         
-        // Timer per aggiornare il tempo trascorso anche tra un poll e l'altro
         const elapsedTimer = setInterval(() => {
             elapsed = Math.round((Date.now() - startTime) / 1000);
             const el = document.getElementById('pde2d-elapsed');
@@ -4565,7 +4634,6 @@ x - y = 1</textarea>
         window._currentPDE2DJobId = null;
         
         try {
-            // 1. Avvia il job
             const startRes = await safeFetchJSON('/api/pde2d/start', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -4582,7 +4650,6 @@ x - y = 1</textarea>
             const msgEl = document.getElementById('pde2d-progress-msg');
             if (msgEl) msgEl.textContent = 'Calcolo in corso...';
             
-            // 2. Polling
             while (true) {
                 if (Date.now() - startTime > maxWait) {
                     throw new Error('Timeout: il calcolo ha superato 15 minuti.');
@@ -4629,12 +4696,10 @@ x - y = 1</textarea>
                         <div id="pde2d-result-target"></div>
                     `;
                     
-                    // Render risultato LaTeX
                     if (result && result.result) {
                         renderLatex(result.result, document.getElementById('pde2d-result-target'));
                     }
                     
-                    // Steps didattici
                     if (result && result.steps && result.steps.length > 0) {
                         stepsContainer.style.display = 'block';
                         let stepsHtml = '';
@@ -4651,7 +4716,6 @@ x - y = 1</textarea>
                         });
                     }
                     
-                    // Plot
                     if (result && result.plot_data) {
                         renderPlot(result.plot_data);
                     }
@@ -5359,7 +5423,6 @@ x - y = 1</textarea>
         const startTime = Date.now();
         
         try {
-            // Timeout esteso: 5 minuti per frattali 3D
             const data = await safeFetchJSON('/fractal3d', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -5611,6 +5674,13 @@ x - y = 1</textarea>
                                 '</span></div>';
                     }
                     
+                    if (data.from_cache) {
+                        html += '<div style="text-align:center;margin-bottom:8px;">' +
+                                '<span class="ineq-badge method" style="background:#d1fae5;color:#065f46;">' +
+                                '<i class="fas fa-bolt me-1"></i>Dalla cache' +
+                                '</span></div>';
+                    }
+                    
                     if (data.result) {
                         html += '<div id="result-target"></div>';
                     } else {
@@ -5624,10 +5694,38 @@ x - y = 1</textarea>
                                 '</div></div>';
                     }
                     
+                    if (data.conditions && data.conditions.length > 0) {
+                        html += '<div style="text-align:center;margin-top:10px;">' +
+                                '<span class="ineq-badge method">' +
+                                '<i class="fas fa-exclamation-circle me-1"></i>' +
+                                'Condizioni di validità' +
+                                '</span></div>';
+                        data.conditions.forEach((cond, idx) => {
+                            html += `<div class="step-item" style="font-size:0.85rem;">
+                                <span id="condition-${idx}"></span>
+                            </div>`;
+                        });
+                    }
+                    
+                    if (data.warnings && data.warnings.length > 0) {
+                        data.warnings.forEach(w => {
+                            html += '<div class="alert alert-warning py-1 mb-1" style="font-size:0.75rem;">' +
+                                    '<i class="fas fa-exclamation-triangle me-1"></i>' +
+                                    escapeHtml(w) + '</div>';
+                        });
+                    }
+                    
                     outputDiv.innerHTML = html;
                     
                     if (data.result) {
                         renderLatex(data.result, document.getElementById('result-target'));
+                    }
+                    
+                    if (data.conditions && data.conditions.length > 0) {
+                        data.conditions.forEach((cond, idx) => {
+                            const target = document.getElementById(`condition-${idx}`);
+                            if (target) renderLatex('\\(' + cond + '\\)', target, false);
+                        });
                     }
                     
                     if (data.steps && data.steps.length > 0) {
@@ -6003,7 +6101,6 @@ x - y = 1</textarea>
             updatePDE2DParams();
         }
         
-        // Verifica stato Wolfram all'avvio
         checkWolframStatus();
     });
 
