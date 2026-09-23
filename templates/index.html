@@ -2906,7 +2906,7 @@ x - y = 1</textarea>
     let deferredPrompt = null;
 
     // =========================================================================
-    // FETCH ROBUSTO — evita "Unexpected end of JSON input"
+    // FETCH ROBUSTO
     // =========================================================================
     async function safeFetchJSON(url, options = {}, timeoutMs = 120000) {
         const controller = new AbortController();
@@ -4472,7 +4472,7 @@ x - y = 1</textarea>
     }
 
     // =========================================================================
-    // PDE 2D VIA WOLFRAM (ASINCRONO CON JOB + POLLING)
+    // PDE 2D VIA WOLFRAM (ASINCRONO)
     // =========================================================================
     function updatePDE2DParams() {
         const type = document.getElementById('pde2d-type').value;
@@ -5755,12 +5755,76 @@ x - y = 1</textarea>
                 updatePlotStatus('Aggiornato', 'success');
                 setTimeout(() => updatePlotStatus('', 'info'), 2000);
             } else {
-                if (!silent) outputDiv.innerHTML = `<div class="alert alert-danger mb-0">Errore: ${escapeHtml(data.error || 'sconosciuto')}</div>`;
+                // =================================================================
+                // FASE 6: Error rendering migliorato con reason/hint/suggestion
+                // =================================================================
+                if (!silent) {
+                    let errorHtml = '<div class="alert alert-danger mb-0">';
+                    
+                    const severityIcons = {
+                        'info': 'info-circle',
+                        'warning': 'exclamation-triangle',
+                        'error': 'times-circle',
+                        'critical': 'fire',
+                    };
+                    const severity = data.severity || 'error';
+                    const icon = severityIcons[severity] || 'times-circle';
+                    
+                    errorHtml += `<div style="font-weight: 600; margin-bottom: 6px;">`;
+                    errorHtml += `<i class="fas fa-${icon} me-2"></i>`;
+                    errorHtml += `${escapeHtml(data.reason || data.error || 'Errore sconosciuto')}`;
+                    errorHtml += `</div>`;
+                    
+                    if (data.hint) {
+                        errorHtml += `<div style="font-size: 0.85rem; margin-bottom: 4px;">`;
+                        errorHtml += `<i class="fas fa-lightbulb me-1"></i>`;
+                        errorHtml += `<strong>Suggerimento:</strong> ${escapeHtml(data.hint)}`;
+                        errorHtml += `</div>`;
+                    }
+                    
+                    if (data.suggestion) {
+                        errorHtml += `<div style="font-size: 0.85rem;">`;
+                        errorHtml += `<i class="fas fa-arrow-right me-1"></i>`;
+                        errorHtml += `${escapeHtml(data.suggestion)}`;
+                        errorHtml += `</div>`;
+                    }
+                    
+                    if (data.context && Object.keys(data.context).length > 0) {
+                        errorHtml += `<details style="margin-top: 8px; font-size: 0.75rem;">`;
+                        errorHtml += `<summary style="cursor: pointer;">Dettagli tecnici</summary>`;
+                        errorHtml += `<pre style="margin-top: 4px; padding: 6px; background: rgba(0,0,0,0.05); border-radius: 4px; white-space: pre-wrap; word-break: break-all;">`;
+                        errorHtml += escapeHtml(JSON.stringify(data.context, null, 2));
+                        errorHtml += `</pre></details>`;
+                    }
+                    
+                    if (data.traceback) {
+                        errorHtml += `<details style="margin-top: 8px; font-size: 0.7rem;">`;
+                        errorHtml += `<summary style="cursor: pointer; color: #b91c1c;">Traceback (solo debug)</summary>`;
+                        errorHtml += `<pre style="margin-top: 4px; padding: 6px; background: rgba(0,0,0,0.05); border-radius: 4px; white-space: pre-wrap; word-break: break-all;">`;
+                        errorHtml += escapeHtml(data.traceback);
+                        errorHtml += `</pre></details>`;
+                    }
+                    
+                    errorHtml += '</div>';
+                    outputDiv.innerHTML = errorHtml;
+                }
                 updatePlotStatus('Errore', 'danger');
             }
         } catch (err) {
             console.error("Errore fetch:", err);
-            if (!silent) outputDiv.innerHTML = `<div class="alert alert-danger mb-0">Errore: ${escapeHtml(err.message)}</div>`;
+            if (!silent) {
+                outputDiv.innerHTML = `
+                    <div class="alert alert-danger mb-0">
+                        <div style="font-weight:600;margin-bottom:6px;">
+                            <i class="fas fa-times-circle me-2"></i>Errore di comunicazione
+                        </div>
+                        <div style="font-size:0.85rem;">
+                            <i class="fas fa-lightbulb me-1"></i>
+                            ${escapeHtml(err.message)}
+                        </div>
+                    </div>
+                `;
+            }
             updatePlotStatus('Errore di rete', 'danger');
         } finally {
             if (plotArea) plotArea.style.opacity = '1';
@@ -6174,7 +6238,7 @@ x - y = 1</textarea>
     });
 
     // =========================================================================
-    // PWA - SERVICE WORKER E INSTALLAZIONE
+    // PWA
     // =========================================================================
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', function() {

@@ -11,16 +11,17 @@ import io
 import os
 import atexit
 import sympy as sp
-from jobs import create_job, get_job, start_cleanup_thread       # ← MODIFICATO (aggiunto)
+from jobs import create_job, get_job, start_cleanup_thread
 import time
+
 # Imposta limite ricorsione più alto ma sicuro
 sys.setrecursionlimit(2000)
 
 # Importazione dei moduli custom
 from expressions import Constant, Variable, Add, Mul, Pow, Div, Sub, Abs, Ln, Pi, Euler
-from functions import * 
+from functions import *
 from simplifier import deep_simplify
-from solver import integrate_definite 
+from solver import integrate_definite
 from taylor import get_taylor_series
 from limits import calculate_limit
 from partial_diff import compute_derivative, format_derivative_latex
@@ -37,7 +38,7 @@ from integration import Integrator, IntegrationResult
 from fractals import generate_fractal, fractal_to_base64
 from fractals3d import generate_fractal3d, fractal3d_stats, fractal3d_to_plotly_data
 
-# Import risolutore equazioni (polinomiali + algebriche)
+# Import risolutore equazioni
 from equation_solver import (
     solve_polynomial,
     parse_polynomial_string,
@@ -88,7 +89,7 @@ from conics import (
     classify_conic
 )
 
-# Import grafici 3D (superfici, parametriche, curve)
+# Import grafici 3D
 from plot3d import (
     generate_surface_3d,
     generate_parametric_surface_3d,
@@ -96,15 +97,19 @@ from plot3d import (
 )
 from function_analysis import analyze_function
 from trig_integration import integrate_trig_power
-# Import modelli e auth (multi-utente)
+
+# Import modelli e auth
 from models import db, User, History, SavedExpression
 from auth import auth_bp
+
+# ← FASE 6: Error Reporter
+from error_reporter import ErrorReporter, classify_exception, ErrorReport
 
 # Istanza globale dell'integratore
 integrator = Integrator()
 
 app = Flask(__name__)
-start_cleanup_thread()                                          # ← AGGIUNTO
+start_cleanup_thread()
 app.config['JSON_AS_ASCII'] = False
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-secret-key-change-in-production')
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///cas_users.db'
@@ -112,7 +117,7 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 app.config['REMEMBER_COOKIE_HTTPONLY'] = True
-app.config['REMEMBER_COOKIE_DURATION'] = 60 * 60 * 24 * 30  # 30 giorni
+app.config['REMEMBER_COOKIE_DURATION'] = 60 * 60 * 24 * 30
 
 # Init database
 db.init_app(app)
@@ -144,7 +149,6 @@ with app.app_context():
 # =============================================================================
 
 def _format_latex_number(x, precision=6):
-    """Formatta un numero in LaTeX (usata dall'azione analyze_conic)."""
     if isinstance(x, complex):
         if abs(x.imag) < 1e-10:
             x = x.real
@@ -157,9 +161,7 @@ def _format_latex_number(x, precision=6):
 
 
 def parse_complex_number(s):
-    """Parasa una stringa in un numero complesso"""
     s = s.strip().replace(' ', '')
-    
     if s == 'i':
         return complex(0, 1)
     if s == '-i':
@@ -170,19 +172,16 @@ def parse_complex_number(s):
             return complex(0, imag_part)
         except:
             pass
-    
     match = re.match(r'^([+-]?\d*\.?\d*)?([+-]\d*\.?\d*i)?$', s)
     if match:
         real_part = 0
         imag_part = 0
-        
         real_str = match.group(1)
         if real_str and real_str not in ['+', '-']:
             try:
                 real_part = float(real_str)
             except:
                 pass
-        
         imag_str = match.group(2)
         if imag_str:
             imag_str = imag_str.replace('i', '')
@@ -193,9 +192,7 @@ def parse_complex_number(s):
                     imag_part = float(imag_str)
                 except:
                     pass
-        
         return complex(real_part, imag_part)
-    
     try:
         return complex(float(s))
     except:
@@ -203,51 +200,40 @@ def parse_complex_number(s):
 
 
 def preprocess_geogebra_notation(expr_str):
-    """Converte la notazione GeoGebra in notazione Python."""
     expr_str = expr_str.replace('^', '**')
-    
     pattern = r'(sin|cos|tan|sec|csc|cot|sinh|cosh|tanh|ln)\*\*(\d+)\s*\(([^)]+)\)'
-    
+
     def replace_func_pow(match):
         func = match.group(1)
         power = match.group(2)
         arg = match.group(3)
         return f'({func}({arg}))**{power}'
-    
+
     expr_str = re.sub(pattern, replace_func_pow, expr_str)
-    
+
     pattern2 = r'(sin|cos|tan|sec|csc|cot|sinh|cosh|tanh|ln)\*\*(\d+)\s+([a-zA-Z])'
-    
+
     def replace_func_pow2(match):
         func = match.group(1)
         power = match.group(2)
         arg = match.group(3)
         return f'({func}({arg}))**{power}'
-    
+
     expr_str = re.sub(pattern2, replace_func_pow2, expr_str)
-    
     return expr_str
 
 
 def parse_expression(expr_str, complex_mode=False):
-    """Parser che trasforma la stringa dell'utente in oggetti del nostro CAS."""
-    
     print(f"DEBUG PARSER - Input: {expr_str}")
-    
     expr_str = preprocess_geogebra_notation(expr_str)
     print(f"DEBUG PARSER - Dopo preprocessing: {expr_str}")
-    
     clean_expr = expr_str.replace(' ', '')
-    
     clean_expr = re.sub(r'cbrt\(([^)]+)\)', r'Pow(\1, 1/3)', clean_expr)
     clean_expr = re.sub(r'root\(([^,]+),\s*([^)]+)\)', r'Pow(\1, 1/\2)', clean_expr)
-    
     if complex_mode:
         clean_expr = re.sub(r'(\d+(?:\.\d+)?)i', r'\1*1j', clean_expr)
         clean_expr = re.sub(r'(?<![a-zA-Z0-9])i(?![a-zA-Z])', '1j', clean_expr)
-    
     print(f"DEBUG PARSER - Espressione finale: {clean_expr}")
-    
     context = {
         'x': Variable('x'), 'y': Variable('y'), 'z': Variable('z'),
         '1j': complex(0, 1),
@@ -256,7 +242,7 @@ def parse_expression(expr_str, complex_mode=False):
         'conj': lambda z: Constant(z.conjugate() if hasattr(z, 'conjugate') else z),
         'arg': lambda z: Constant(cmath.phase(z) if hasattr(z, 'real') else 0),
         'abs': Abs,
-        'sin': Sin, 'cos': Cos, 'tan': Tan, 
+        'sin': Sin, 'cos': Cos, 'tan': Tan,
         'sec': Sec, 'csc': Csc, 'cot': Cot,
         'asin': Asin, 'acos': Acos, 'atan': Atan,
         'asec': Asec, 'acsc': Acsc, 'acot': Acot,
@@ -266,14 +252,14 @@ def parse_expression(expr_str, complex_mode=False):
         'asech': Asech, 'acsch': Acsch, 'acoth': Acoth,
         'exp': Exp, 'ln': Ln, 'log': Log,
         'sqrt': Sqrt, 'root': Root,
-        'polygamma': Polygamma, 'gamma': Gamma, 'zeta': Zeta, 
+        'polygamma': Polygamma, 'gamma': Gamma, 'zeta': Zeta,
         'factorial': Factorial, 'lambertw': LambertW,
         'floor': Floor, 'ceil': Ceil, 'round': Round,
         'erf': Erf, 'erfc': Erfc, 'erfi': Erfi,
         'fresnels': FresnelS, 'fresnelc': FresnelC,
         'ei': Ei, 'si': Si, 'ci': Ci, 'li': Li,
         'sinc': Sinc,
-        'beta': lambda a, b: Beta(a, b) , 'loggamma': LogGamma,
+        'beta': lambda a, b: Beta(a, b), 'loggamma': LogGamma,
         'sin_pow': sin_pow, 'cos_pow': cos_pow, 'tan_pow': tan_pow,
         'sec_pow': sec_pow, 'csc_pow': csc_pow, 'cot_pow': cot_pow,
         'asin_pow': asin_pow, 'acos_pow': acos_pow, 'atan_pow': atan_pow,
@@ -282,7 +268,6 @@ def parse_expression(expr_str, complex_mode=False):
         'pi': Pi, 'e': Euler, 'E': Euler,
         'GeoExpr': GeoExpr
     }
-    
     try:
         result = eval(clean_expr, {"__builtins__": {}}, context)
         print(f"DEBUG PARSER - Risultato: {result}")
@@ -297,7 +282,6 @@ def parse_expression(expr_str, complex_mode=False):
 
 
 def format_complex_result(val):
-    """Formatta un numero complesso in LaTeX"""
     if isinstance(val, complex):
         re = val.real
         im = val.imag
@@ -311,9 +295,8 @@ def format_complex_result(val):
 
 
 def get_variables_from_expr(expr):
-    """Estrae le variabili presenti in un'espressione"""
     variables = set()
-    
+
     def _extract(expr_obj):
         if isinstance(expr_obj, Variable):
             variables.add(expr_obj.name)
@@ -327,20 +310,15 @@ def get_variables_from_expr(expr):
         elif hasattr(expr_obj, 'base'):
             _extract(expr_obj.base)
             _extract(expr_obj.exponent)
-    
+
     try:
         _extract(expr)
     except:
         pass
-    
     return list(variables) if variables else ['x']
 
 
 def _eval_expr_grid(f_expr, x_sym, x_array):
-    """
-    Valuta f_expr su un array di punti.
-    Restituisce una lista di float oppure None per punti non finiti.
-    """
     try:
         fl = sp.lambdify(x_sym, f_expr, modules=['numpy'])
         y = fl(x_array)
@@ -361,16 +339,11 @@ def _eval_expr_grid(f_expr, x_sym, x_array):
 
 
 def _real_critical_points(f_expr, x_sym, a=-1e6, b=1e6):
-    """
-    Trova gli zeri reali di f_expr in [a, b].
-    Restituisce una lista di float ordinati.
-    """
     cps = []
     try:
         sols = sp.solve(sp.Eq(f_expr, 0), x_sym)
     except Exception:
         sols = []
-    
     for cp in sols:
         try:
             if cp.is_real:
@@ -387,27 +360,17 @@ def _real_critical_points(f_expr, x_sym, a=-1e6, b=1e6):
                 cps.append(val)
         except Exception:
             continue
-    
     return sorted(set(cps))
 
 
 def _save_history(action, expr_raw, result_latex):
-    """
-    Helper: salva nella cronologia dell'utente corrente.
-    Allineato al modello History: action, expression, result (con limiti di lunghezza).
-    Incrementa anche total_calculations come fa auth.py.
-    Non solleva eccezioni (non blocca il calcolo principale).
-    """
     try:
         if not (current_user and current_user.is_authenticated):
             return
-        
         expression = (expr_raw or '')[:500]
         result = (result_latex or '')[:1000]
-        
         if not action or action.startswith('unknown'):
             return
-        
         item = History(
             user_id=current_user.id,
             action=action[:50],
@@ -415,18 +378,14 @@ def _save_history(action, expr_raw, result_latex):
             result=result
         )
         db.session.add(item)
-        
         current_user.total_calculations = (current_user.total_calculations or 0) + 1
-        
         db.session.commit()
-        
         excess = current_user.history.count() - 100
         if excess > 0:
             old_items = current_user.history.order_by(History.created_at.asc()).limit(excess).all()
             for old in old_items:
                 db.session.delete(old)
             db.session.commit()
-    
     except Exception as e:
         db.session.rollback()
         print(f"[history] impossibile salvare: {e}")
@@ -436,22 +395,15 @@ def _save_history(action, expr_raw, result_latex):
 # FUNZIONE ESTRATTA PER PDE 2D (eseguibile in thread asincrono)
 # =============================================================================
 
-def _solve_pde_2d_wolfram_blocking(params, job_id=None):    # ← AGGIUNTO
-    """
-    Esegue il calcolo PDE 2D via Wolfram in un thread separato.
-    `params` è il dict JSON inviato dal frontend (con chiavi pde2d_*).
-    Ritorna il dict risultato da inviare al frontend.
-    
-    Se `job_id` è fornito, aggiorna il progresso tramite jobs.update_job_progress.
-    """
-    from jobs import update_job_progress   # ← import locale per evitare circular
-    
+def _solve_pde_2d_wolfram_blocking(params, job_id=None):
+    from jobs import update_job_progress
+
     def _progress(pct, msg=None):
         if job_id:
             update_job_progress(job_id, pct, msg)
-    
+
     _progress(5, 'Verifica Wolfram Engine...')
-    
+
     if not WOLFRAM_ENABLED:
         return {
             'success': False,
@@ -463,12 +415,11 @@ def _solve_pde_2d_wolfram_blocking(params, job_id=None):    # ← AGGIUNTO
             ],
             'plot_data': {'is_3d': False},
         }
-    
+
     try:
         pde_type = params.get('pde2d_type', 'heat')
-        
         _progress(15, 'Costruzione script Wolfram...')
-        
+
         wparams = {
             'Lx': float(params.get('pde2d_Lx', 1.0)),
             'Ly': float(params.get('pde2d_Ly', 1.0)),
@@ -485,13 +436,11 @@ def _solve_pde_2d_wolfram_blocking(params, job_id=None):    # ← AGGIUNTO
             'D_coef': float(params.get('pde2d_D', 0.01)),
             'reaction': params.get('pde2d_reaction', 'u * (1 - u)'),
         }
-        
+
         _progress(25, 'Avvio Wolfram NDSolve...')
-        
         result = solve_pde_2d_wolfram(pde_type, wparams)
-        
         _progress(85, 'Elaborazione risultato...')
-        
+
         if not result.get('success'):
             return {
                 'success': False,
@@ -500,34 +449,29 @@ def _solve_pde_2d_wolfram_blocking(params, job_id=None):    # ← AGGIUNTO
                           if result.get('raw_wolfram') else []),
                 'plot_data': {'is_3d': False},
             }
-        
+
         pde_labels = {
-            'heat': 'Calore 2D',
-            'wave': 'Onde 2D',
-            'laplace': 'Laplace 2D',
-            'poisson': 'Poisson 2D',
-            'reaction_diffusion': 'Reazione-Diffusione 2D',
+            'heat': 'Calore 2D', 'wave': 'Onde 2D', 'laplace': 'Laplace 2D',
+            'poisson': 'Poisson 2D', 'reaction_diffusion': 'Reazione-Diffusione 2D',
         }
-        
+
         result_latex = f"\\text{{\\textbf{{Wolfram NDSolve}} - {pde_labels.get(pde_type, pde_type)}}}"
         result_latex += f"\\\\[0.3em] \\text{{Dominio: }} [{wparams['Lx']}, {wparams['Ly']}]"
         result_latex += f"\\\\[0.3em] \\text{{Griglia: }} {wparams['nx']} \\times {wparams['ny']}"
-        
         if pde_type in ('heat', 'wave', 'reaction_diffusion'):
             result_latex += f"\\\\[0.3em] \\text{{Tempo: }} t \\in [0, {wparams['T']}]"
-        
         result_latex += f"\\\\[0.3em] \\text{{Metodo: NDSolve (adattivo)}}"
-        
+
         plot_data = result.get('plot_data', {'is_3d': False})
-        
+
         steps = [
             f"\\text{{PDE tipo: {pde_labels.get(pde_type, pde_type)}}}",
             f"\\text{{Metodo: Wolfram NDSolve}}",
             f"\\text{{Risoluzione spaziale: {wparams['nx']}×{wparams['ny']}}}",
         ]
-        
+
         _progress(100, 'Completato')
-        
+
         return {
             'success': True,
             'result': result_latex,
@@ -536,7 +480,7 @@ def _solve_pde_2d_wolfram_blocking(params, job_id=None):    # ← AGGIUNTO
             'engine': 'wolfram',
             'pde_2d_type': pde_type,
         }
-    
+
     except Exception as e:
         traceback.print_exc()
         return {
@@ -559,9 +503,7 @@ def index():
 @app.route('/fractal', methods=['POST'])
 @login_required
 def fractal():
-    """Genera un frattale e lo restituisce come immagine base64."""
     data = request.get_json()
-    
     fractal_type = data.get('fractal_type', 'mandelbrot')
     width = int(data.get('width', 500))
     height = int(data.get('height', 500))
@@ -572,12 +514,12 @@ def fractal():
     palette = data.get('palette', 'fire')
     julia_c_real = float(data.get('julia_c_real', -0.7))
     julia_c_imag = float(data.get('julia_c_imag', 0.27015))
-    
+
     width = min(width, 800)
     height = min(height, 800)
     max_iter = min(max_iter, 500)
     zoom = max(0.01, min(zoom, 1e10))
-    
+
     try:
         img, iterations = generate_fractal(
             fractal_type, width, height,
@@ -585,46 +527,38 @@ def fractal():
             max_iter, palette,
             julia_c_real, julia_c_imag
         )
-        
         img_base64 = fractal_to_base64(img)
-        
         if img_base64:
             return jsonify({
                 'success': True,
                 'image': f'data:image/png;base64,{img_base64}',
-                'width': width,
-                'height': height,
-                'center_x': center_x,
-                'center_y': center_y,
-                'zoom': zoom,
-                'max_iter': max_iter,
-                'fractal_type': fractal_type,
-                'palette': palette,
+                'width': width, 'height': height,
+                'center_x': center_x, 'center_y': center_y,
+                'zoom': zoom, 'max_iter': max_iter,
+                'fractal_type': fractal_type, 'palette': palette,
                 'iterations_max': int(iterations.max())
             })
         else:
             return jsonify({
                 'success': True,
                 'image_array': img.tolist(),
-                'width': width,
-                'height': height,
+                'width': width, 'height': height,
                 'fractal_type': fractal_type
             })
     except Exception as e:
         traceback.print_exc()
-        return jsonify({'success': False, 'error': str(e)})
+        report = ErrorReporter.classify(e, context={'action': 'fractal'})
+        return jsonify(report.to_dict())
 
 
 @app.route('/fractal3d', methods=['POST'])
 @login_required
 def fractal3d():
-    """Genera un frattale 3D e lo restituisce come dati Plotly."""
     data = request.get_json()
-    
     fractal_type = data.get('fractal_type', 'mandelbulb')
     grid_size = min(int(data.get('grid_size', 35)), 60)
     max_iter = min(int(data.get('max_iter', 8)), 12)
-    
+
     kwargs = {}
     if fractal_type == 'mandelbulb':
         kwargs['power'] = int(data.get('power', 8))
@@ -645,18 +579,14 @@ def fractal3d():
     elif fractal_type == 'menger':
         kwargs['extent'] = float(data.get('extent', 1.0))
         kwargs['level'] = int(data.get('level', 3))
-    
+
     try:
         X, Y, Z, V = generate_fractal3d(fractal_type, grid_size, max_iter, **kwargs)
         stats = fractal3d_stats(V)
         x_vals, y_vals, z_vals, v_vals = fractal3d_to_plotly_data(X, Y, Z, V)
-        
         return jsonify({
             'success': True,
-            'x': x_vals,
-            'y': y_vals,
-            'z': z_vals,
-            'value': v_vals,
+            'x': x_vals, 'y': y_vals, 'z': z_vals, 'value': v_vals,
             'fractal_type': fractal_type,
             'grid_size': grid_size,
             'max_iter': max_iter,
@@ -664,7 +594,8 @@ def fractal3d():
         })
     except Exception as e:
         traceback.print_exc()
-        return jsonify({'success': False, 'error': str(e)})
+        report = ErrorReporter.classify(e, context={'action': 'fractal3d'})
+        return jsonify(report.to_dict())
 
 
 @app.route('/calculate', methods=['POST'])
@@ -672,7 +603,7 @@ def fractal3d():
 def calculate():
     """Endpoint principale per i calcoli"""
     data = request.get_json()
-    
+
     expr_raw = data.get('expression', '0')
     action = data.get('action', 'derivative')
     var_target = data.get('variable', 'x').strip().lower()
@@ -680,11 +611,11 @@ def calculate():
     a = float(data.get('a', -10))
     b = float(data.get('b', 10))
     complex_mode = data.get('complex_mode', False)
-    
+
     print(f"\n{'='*60}")
     print(f"RICHIESTA: action={action}, expr={expr_raw}, a={a}, b={b}, user={current_user.username}")
     print(f"{'='*60}")
-    
+
     x0_raw = data.get('x0', 0)
     if complex_mode and isinstance(x0_raw, str) and 'i' in x0_raw:
         x0_val = parse_complex_number(x0_raw)
@@ -692,15 +623,14 @@ def calculate():
             x0_val = 0
     else:
         x0_val = float(x0_raw) if x0_raw else 0
-    
-    # Extra fields da restituire al frontend
+
     response_extras = {}
-    
+
     try:
         result_latex = ""
         steps_didattici = []
         plot_data = {"is_3d": False}
-        
+
         # =====================================================================
         # MATRICI
         # =====================================================================
@@ -713,8 +643,11 @@ def calculate():
                 det = A.determinant()
                 result_latex = f"\\det {A.to_latex()} = {det:.6g}"
             except Exception as e:
-                result_latex = f"\\text{{Errore: {e}}}"
-        
+                report = ErrorReporter.classify(e, context={'action': 'matrix_det'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         elif action == 'matrix_inverse':
             try:
                 matrix_data = data.get('matrix', [])
@@ -722,67 +655,78 @@ def calculate():
                 A_inv = A.inverse()
                 result_latex = f"{A.to_latex()}^{{-1}} = {A_inv.to_latex()}"
             except Exception as e:
-                result_latex = f"\\text{{Errore: {e}}}"
-        
+                report = ErrorReporter.classify(e, context={'action': 'matrix_inverse'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         elif action == 'matrix_rank':
             try:
                 matrix_data = data.get('matrix', [])
                 A = Matrix(matrix_data)
                 result_latex = f"\\text{{Rango}}({A.to_latex()}) = {A.rank()}"
             except Exception as e:
-                result_latex = f"\\text{{Errore: {e}}}"
-        
+                report = ErrorReporter.classify(e, context={'action': 'matrix_rank'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         elif action == 'matrix_trace':
             try:
                 matrix_data = data.get('matrix', [])
                 A = Matrix(matrix_data)
                 result_latex = f"\\text{{Traccia}}({A.to_latex()}) = {A.trace():.6g}"
             except Exception as e:
-                result_latex = f"\\text{{Errore: {e}}}"
-        
+                report = ErrorReporter.classify(e, context={'action': 'matrix_trace'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         elif action == 'matrix_eigen':
             try:
                 matrix_data = data.get('matrix', [])
                 A = Matrix(matrix_data)
                 vals = A.eigenvalues()
                 vals_str = ", ".join(
-                    f"{v:.6g}" if not isinstance(v, complex) 
-                    else f"{v.real:.4g} {v.imag:+.4g}i" 
+                    f"{v:.6g}" if not isinstance(v, complex)
+                    else f"{v.real:.4g} {v.imag:+.4g}i"
                     for v in vals
                 )
                 result_latex = (f"\\text{{Autovalori di }} {A.to_latex()} = "
                                 f"\\left\\{{{vals_str}\\right\\}}")
             except Exception as e:
-                result_latex = f"\\text{{Errore: {e}}}"
-        
+                report = ErrorReporter.classify(e, context={'action': 'matrix_eigen'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         elif action == 'matrix_solve':
             try:
                 matrix_data = data.get('matrix', [])
                 vector_data = data.get('vector', [])
                 method = data.get('method', 'gauss')
-                
                 A = Matrix(matrix_data)
                 b_vec = vector_data
-                
                 x = solve_system(A, b_vec, method=method)
-                
                 x_str = ", \\quad ".join(
                     f"x_{{{i+1}}} = {xi:.6g}" for i, xi in enumerate(x)
                 )
                 method_name = {
-                    'gauss': 'Gauss',
-                    'gauss-jordan': 'Gauss-Jordan',
-                    'cramer': 'Cramer',
-                    'lu': 'LU',
-                    'jacobi': 'Jacobi',
-                    'gauss-seidel': 'Gauss-Seidel'
+                    'gauss': 'Gauss', 'gauss-jordan': 'Gauss-Jordan',
+                    'cramer': 'Cramer', 'lu': 'LU',
+                    'jacobi': 'Jacobi', 'gauss-seidel': 'Gauss-Seidel'
                 }.get(method, method)
-                
                 result_latex = (f"\\text{{Metodo {method_name}: }} "
                                 f"\\left\\{{{x_str}\\right\\}}")
             except Exception as e:
-                result_latex = f"\\text{{Errore: {e}}}"
-        
+                report = ErrorReporter.classify(e, context={'action': 'matrix_solve'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
+        # =====================================================================
+        # SISTEMI DI EQUAZIONI
+        # =====================================================================
         elif action == 'solve_equation_system':
             try:
                 eqs_raw = data.get('system_equations', [])
@@ -791,9 +735,6 @@ def calculate():
                 ic_raw = data.get('system_initial_conditions', '')
                 allow_complex_sol = data.get('allow_complex_solutions', True)
 
-                # -----------------------------------------------------------------
-                # Parsing delle equazioni
-                # -----------------------------------------------------------------
                 if isinstance(eqs_raw, str):
                     equations_list = [
                         line.strip() for line in eqs_raw.split('\n')
@@ -804,9 +745,6 @@ def calculate():
                         str(e).strip() for e in eqs_raw if str(e).strip()
                     ]
 
-                # -----------------------------------------------------------------
-                # Parsing delle variabili
-                # -----------------------------------------------------------------
                 if isinstance(vars_raw, str):
                     variables_list = [
                         v.strip() for v in re.split(r'[,\s]+', vars_raw)
@@ -817,10 +755,6 @@ def calculate():
                         str(v).strip() for v in vars_raw if str(v).strip()
                     ]
 
-                # -----------------------------------------------------------------
-                # Parsing delle condizioni iniziali
-                # Formato atteso: "x(0) = 1, y(0) = 0" oppure una per riga
-                # -----------------------------------------------------------------
                 initial_conditions = {}
                 if ic_raw and ic_raw.strip():
                     ic_parts = re.split(r'[,\n]+', ic_raw.strip())
@@ -840,13 +774,18 @@ def calculate():
 
                 print(f"[system] IC parsate: {initial_conditions}")
 
-                # -----------------------------------------------------------------
-                # Risoluzione
-                # -----------------------------------------------------------------
                 if not equations_list:
-                    result_latex = "\\text{Errore: nessuna equazione inserita}"
+                    report = ErrorReporter.from_message("Nessuna equazione inserita",
+                                                       context={'action': 'solve_equation_system'})
+                    result_latex = f"\\text{{{report.reason}}}"
+                    response_extras['error_hint'] = report.hint
+                    response_extras['error_suggestion'] = report.suggestion
                 elif not variables_list:
-                    result_latex = "\\text{Errore: nessuna variabile specificata}"
+                    report = ErrorReporter.from_message("Nessuna variabile specificata",
+                                                       context={'action': 'solve_equation_system'})
+                    result_latex = f"\\text{{{report.reason}}}"
+                    response_extras['error_hint'] = report.hint
+                    response_extras['error_suggestion'] = report.suggestion
                 else:
                     result = solve_equation_system(
                         equations_list,
@@ -857,21 +796,23 @@ def calculate():
                     )
 
                     if not result.get('success'):
-                        result_latex = (
-                            f"\\text{{Errore: {result.get('error', '?')}}}"
+                        report = ErrorReporter.from_message(
+                            result.get('error', '?'),
+                            context={'action': 'solve_equation_system'}
                         )
+                        result_latex = f"\\text{{{report.reason}}}"
+                        response_extras['error_hint'] = report.hint
+                        response_extras['error_suggestion'] = report.suggestion
                         if result.get('steps'):
                             steps_didattici = result['steps']
                     else:
                         steps_didattici = result.get('steps', [])
 
-                        # Header
                         if result.get('is_linear'):
                             tipo = 'Lineare'
                         else:
                             tipo = 'Non lineare'
 
-                        # Aggiungi info sul tipo di sistema
                         system_type = result.get('system_type', '')
                         if system_type == 'differential':
                             tipo = 'Differenziale'
@@ -884,7 +825,6 @@ def calculate():
                                 f"{result['n_variables']} incognite}}"
                             )
 
-                        # Stato
                         if result.get('has_none'):
                             result_latex += (
                                 " \\\\[0.5em] "
@@ -900,13 +840,11 @@ def calculate():
                                 " \\\\[0.5em] "
                                 "\\text{(infinite soluzioni, parametriche)}"
                             )
-
                             sols_latex = result.get('solutions_latex', [])
                             if sols_latex:
                                 result_latex += " \\\\[0.5em]"
                                 for sol in sols_latex:
                                     result_latex += f"\\\\[0.3em] {sol}"
-
                             response_extras = {
                                 'system_linear': result.get('is_linear', False),
                                 'system_infinite': True,
@@ -926,39 +864,35 @@ def calculate():
                                         result_latex += (
                                             f"\\\\[0.3em] \\boxed{{ {sol} }}"
                                         )
-
                             response_extras = {
                                 'system_linear': result.get('is_linear', False),
                                 'system_none': False,
                                 'method': result.get('method', ''),
                             }
 
-                        # Condizioni di validità
                         conditions = result.get('conditions', [])
                         if conditions:
                             response_extras['conditions'] = conditions
 
-                        # Warning
                         if result.get('warnings'):
                             response_extras['warnings'] = result['warnings']
 
-                        # Engine info
                         if result.get('engine') == 'wolfram':
-                            result_latex += (
-                                " \\\\[0.3em] \\text{(Wolfram Engine)}"
-                            )
+                            result_latex += " \\\\[0.3em] \\text{(Wolfram Engine)}"
                             response_extras['engine'] = 'wolfram'
                         else:
                             response_extras['engine'] = 'sympy'
 
-                        # Plot data (per ODE numeriche)
                         if result.get('plot_data'):
                             plot_data = result['plot_data']
 
             except Exception as e_sys:
                 traceback.print_exc()
-                result_latex = f"\\text{{Errore sistema: {e_sys}}}"
-        
+                report = ErrorReporter.classify(e_sys, context={'action': 'solve_equation_system'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         # =====================================================================
         # ODE NUMERICHE
         # =====================================================================
@@ -967,41 +901,33 @@ def calculate():
                 ode_data = data.get('ode', {})
                 f_str = ode_data.get('f', '0')
                 y_name = ode_data.get('y_name', 'y')
-                
                 f_expr = parse_expression(f_str, complex_mode)
-                
                 x0 = float(ode_data.get('x0', 0))
                 y0 = float(ode_data.get('y0', 1))
                 x_end = float(ode_data.get('x_end', 5))
                 h = float(ode_data.get('h', 0.05))
                 method = ode_data.get('method', 'rk4')
-                
                 ode = ODE_First_Order(y_name, f_expr)
                 xs, ys = ode.solve_numerical(x0, y0, x_end, h, method)
-                
                 method_name = {
-                    'euler': 'Eulero',
-                    'euler-modified': 'Eulero modificato',
-                    'heun': 'Heun',
-                    'rk4': 'Runge-Kutta 4',
-                    'rk45': 'RK45 adattivo'
+                    'euler': 'Eulero', 'euler-modified': 'Eulero modificato',
+                    'heun': 'Heun', 'rk4': 'Runge-Kutta 4', 'rk45': 'RK45 adattivo'
                 }.get(method, method)
-                
                 result_latex = (
                     f"y' = {f_expr.to_latex()}, \\quad y({x0:g}) = {y0:g} "
                     f"\\\\[0.5em] \\text{{Metodo: {method_name}, {len(xs)} punti}}"
                 )
-                
                 plot_data = {
-                    "is_3d": False,
-                    "x": xs,
-                    "y_orig": ys,
+                    "is_3d": False, "x": xs, "y_orig": ys,
                     "title": f"$y' = {f_expr.to_latex()}$, y({x0:g}) = {y0:g}"
                 }
             except Exception as e:
-                result_latex = f"\\text{{Errore: {e}}}"
                 traceback.print_exc()
-        
+                report = ErrorReporter.classify(e, context={'action': 'ode_first_order'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         elif action == 'ode_second_order':
             try:
                 ode_data = data.get('ode', {})
@@ -1012,32 +938,28 @@ def calculate():
                 y0_prime = float(ode_data.get('y0_prime', 0))
                 xmin = float(ode_data.get('xmin', 0))
                 xmax = float(ode_data.get('xmax', 5))
-                
                 g_str = ode_data.get('g', None)
                 g_expr = parse_expression(g_str, complex_mode) if g_str else None
-                
                 ode = ODE_Second_Order_Constant(a_coef, b_coef, g_expr)
-                
                 sol_general = ode.solve_homogeneous()
                 sol_cauchy = ode.solve_problem_cauchy(x0, y0, y0_prime)
-                
                 result_latex = (
                     f"y'' + {a_coef:g} y' + {b_coef:g} y = 0 "
                     f"\\\\[0.5em] \\text{{Sol. generale: }} {sol_general} "
                     f"\\\\[0.5em] \\text{{Sol. Cauchy: }} {sol_cauchy}"
                 )
-                
                 xs, ys = ode.plot_solution(x0, y0, y0_prime, xmin, xmax, 500)
                 plot_data = {
-                    "is_3d": False,
-                    "x": xs,
-                    "y_orig": ys,
+                    "is_3d": False, "x": xs, "y_orig": ys,
                     "title": f"$y'' + {a_coef:g}y' + {b_coef:g}y = 0$"
                 }
             except Exception as e:
-                result_latex = f"\\text{{Errore: {e}}}"
                 traceback.print_exc()
-        
+                report = ErrorReporter.classify(e, context={'action': 'ode_second_order'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         # =====================================================================
         # ODE SIMBOLICHE
         # =====================================================================
@@ -1047,47 +969,46 @@ def calculate():
                 y_name = data.get('ode_y', 'y').strip() or 'y'
                 x_name = data.get('ode_x', 'x').strip() or 'x'
                 ics_raw = data.get('ode_ics', {})
-                
                 ics_clean = {k: v for k, v in ics_raw.items() if k and v}
-                
                 result = solve_symbolic_ode(ode_str, y_name, x_name, ics_clean if ics_clean else None)
-                
+
                 if not result.get('success'):
-                    result_latex = f"\\text{{Errore: {result.get('error', 'sconosciuto')}}}"
+                    report = ErrorReporter.from_message(
+                        result.get('error', 'sconosciuto'),
+                        context={'action': 'solve_ode_symbolic'}
+                    )
+                    result_latex = f"\\text{{{report.reason}}}"
+                    response_extras['error_hint'] = report.hint
+                    response_extras['error_suggestion'] = report.suggestion
                 else:
                     steps_didattici = result.get('steps', [])
-                    
                     order = result.get('order', '?')
                     classification = result.get('classification', {})
                     kind = classification.get('type', 'ODE')
-                    
                     result_latex = f"\\text{{Tipo: {kind} (ordine {order})}}"
-                    
                     if result.get('homogeneous'):
                         result_latex += " \\\\[0.3em] \\text{(omogenea)}"
-                    
                     result_latex += f"\\\\[0.5em] \\boxed{{ {result['solution_latex']} }}"
-                    
                     verification = result.get('verification')
                     if verification and verification.get('success') is True:
                         result_latex += " \\\\[0.3em] \\text{Verificata per sostituzione ✓}"
                     elif verification and verification.get('success') is False:
-                        result_latex += f" \\\\[0.3em] \\text{{Verifica parziale: {verification.get('message', '')}}}"
-                    
+                        result_latex += f" \\\\[0.3em] \\text{{Verifica parziale}}"
                     if result.get('plot_data'):
                         plot_data = result['plot_data']
-                    
                     response_extras = {
                         'ode_order': order,
                         'ode_kind': kind,
                         'ode_homogeneous': result.get('homogeneous', False),
                         'ode_verified': bool(verification and verification.get('success') is True),
                     }
-            
             except Exception as e_ode:
                 traceback.print_exc()
-                result_latex = f"\\text{{Errore ODE simbolica: {e_ode}}}"
-        
+                report = ErrorReporter.classify(e_ode, context={'action': 'solve_ode_symbolic'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         # =====================================================================
         # PDE SIMBOLICHE (SymPy)
         # =====================================================================
@@ -1098,53 +1019,41 @@ def calculate():
                 x_name = data.get('pde_x', 'x').strip() or 'x'
                 y_name = data.get('pde_y', 'y').strip() or 'y'
                 hint = data.get('pde_hint', None) or None
-                
                 result = solve_symbolic_pde(pde_str, u_name, x_name, y_name, hint=hint)
-                
+
                 if not result.get('success'):
                     error_msg = result.get('error', 'sconosciuto')
-                    
                     pde_str_lower = pde_str.lower()
                     is_classical = any(kw in pde_str_lower for kw in [
                         'laplace', 'u_xx + u_yy', 'u_tt', 'u_t',
                         'wave', 'heat', 'calore'
                     ])
-                    
+                    report = ErrorReporter.from_message(error_msg, context={'action': 'solve_pde_symbolic'})
                     result_latex = f"\\text{{PDE non risolvibile simbolicamente}}"
-                    result_latex += f"\\\\[0.5em] \\text{{Motivo: {error_msg}}}"
-                    result_latex += f"\\\\[0.5em] \\text{{SymPy non supporta soluzioni generali per questa PDE.}}"
-                    
+                    result_latex += f"\\\\[0.5em] \\text{{Motivo: {report.reason}}}"
                     if is_classical or 'xx' in pde_str_lower or 'yy' in pde_str_lower or 'tt' in pde_str_lower:
                         result_latex += f"\\\\[1em] \\text{{\\textbf{{Suggerimento:}}}}"
                         result_latex += f"\\\\[0.3em] \\text{{Usa \\textbf{{PDE Numeriche}} o \\textbf{{Wolfram Engine}}}}"
-                        result_latex += f"\\\\[0.3em] \\text{{per risolvere questa PDE.}}"
-                    
+                    response_extras['error_hint'] = report.hint
+                    response_extras['error_suggestion'] = report.suggestion
                     if result.get('steps'):
                         steps_didattici = result['steps']
                 else:
                     steps_didattici = result.get('steps', [])
-                    
                     order = result.get('order', '?')
                     classification = result.get('classification', {})
                     kind = classification.get('type', 'PDE')
-                    
                     result_latex = f"\\text{{Tipo: {kind} (ordine {order})}}"
-                    
                     if result.get('linear'):
                         result_latex += " \\\\[0.3em] \\text{(lineare)}"
                     if result.get('homogeneous'):
                         result_latex += " \\\\[0.3em] \\text{(omogenea)}"
                     if result.get('separable'):
                         result_latex += " \\\\[0.3em] \\text{(separabile)}"
-                    
                     result_latex += f"\\\\[0.5em] \\boxed{{ {result['solution_latex']} }}"
-                    
                     verification = result.get('verification')
                     if verification and verification.get('success') is True:
                         result_latex += " \\\\[0.3em] \\text{Verificata per sostituzione ✓}"
-                    elif verification and verification.get('success') is False:
-                        result_latex += f" \\\\[0.3em] \\text{{Verifica parziale}}"
-                    
                     response_extras = {
                         'pde_order': order,
                         'pde_kind': kind,
@@ -1152,11 +1061,13 @@ def calculate():
                         'pde_homogeneous': result.get('homogeneous', False),
                         'pde_verified': bool(verification and verification.get('success') is True),
                     }
-            
             except Exception as e_pde:
                 traceback.print_exc()
-                result_latex = f"\\text{{Errore PDE simbolica: {e_pde}}}"
-        
+                report = ErrorReporter.classify(e_pde, context={'action': 'solve_pde_symbolic'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         # =====================================================================
         # PDE SIMBOLICHE VIA WOLFRAM ENGINE
         # =====================================================================
@@ -1176,37 +1087,37 @@ def calculate():
                     u_name = data.get('pde_u', 'u').strip() or 'u'
                     x_name = data.get('pde_x', 'x').strip() or 'x'
                     y_name = data.get('pde_y', 'y').strip() or 'y'
-                    
                     result = solve_pde_with_wolfram(pde_str, u_name, x_name, y_name)
-                    
                     if not result.get('success'):
                         error_msg = result.get('error', '?')
-                        result_latex = f"\\text{{Errore Wolfram: {error_msg}}}"
+                        report = ErrorReporter.from_message(error_msg, context={'action': 'solve_pde_wolfram'})
+                        result_latex = f"\\text{{Errore Wolfram: {report.reason}}}"
+                        response_extras['error_hint'] = report.hint
+                        response_extras['error_suggestion'] = report.suggestion
                         if result.get('steps'):
                             steps_didattici = result['steps']
                     else:
                         steps_didattici = result.get('steps', [])
-                        
                         result_latex = f"\\text{{\\textbf{{Wolfram Engine}} (DSolve)}}"
                         result_latex += f"\\\\[0.5em] \\boxed{{ {result['solution_latex']} }}"
-                        
                         response_extras = {
                             'engine': 'wolfram',
                             'method': result.get('method', 'Wolfram Engine'),
                             'pde_verified': True,
                         }
-            
             except Exception as e_wolfram:
                 traceback.print_exc()
-                result_latex = f"\\text{{Errore Wolfram Engine: {e_wolfram}}}"
-        
+                report = ErrorReporter.classify(e_wolfram, context={'action': 'solve_pde_wolfram'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         # =====================================================================
         # PDE NUMERICHE
         # =====================================================================
         elif action == 'solve_pde_numeric':
             try:
                 pde_type = data.get('pde_type', 'heat_1d')
-                
                 params = {
                     'L': float(data.get('pde_L', 1.0)),
                     'T': float(data.get('pde_T', 0.5)),
@@ -1216,7 +1127,6 @@ def calculate():
                     'u_left': data.get('pde_u_left', '0'),
                     'u_right': data.get('pde_u_right', '0'),
                 }
-                
                 if pde_type == 'heat_1d':
                     params['alpha'] = float(data.get('pde_alpha', 0.01))
                 elif pde_type == 'wave_1d':
@@ -1245,25 +1155,24 @@ def calculate():
                 elif pde_type == 'transport_1d':
                     params['c'] = float(data.get('pde_c', 1.0))
                     params['u0'] = data.get('pde_u0', 'exp(-100*(x-0.3)^2)')
-                
                 result = solve_pde_numeric(pde_type, params)
-                
                 if not result.get('success'):
-                    result_latex = f"\\text{{Errore: {result.get('error', 'sconosciuto')}}}"
+                    report = ErrorReporter.from_message(
+                        result.get('error', 'sconosciuto'),
+                        context={'action': 'solve_pde_numeric'}
+                    )
+                    result_latex = f"\\text{{{report.reason}}}"
+                    response_extras['error_hint'] = report.hint
+                    response_extras['error_suggestion'] = report.suggestion
                 else:
                     method = result.get('method', '?')
-                    
                     pde_labels = {
-                        'heat_1d': 'Calore 1D',
-                        'wave_1d': 'Onde 1D',
-                        'laplace_2d': 'Laplace 2D',
-                        'heat_2d': 'Calore 2D',
+                        'heat_1d': 'Calore 1D', 'wave_1d': 'Onde 1D',
+                        'laplace_2d': 'Laplace 2D', 'heat_2d': 'Calore 2D',
                         'transport_1d': 'Trasporto 1D',
                     }
-                    
                     result_latex = f"\\text{{{pde_labels.get(pde_type, pde_type)}}}"
                     result_latex += f"\\\\[0.3em] \\text{{Metodo: {method}}}"
-                    
                     if result.get('dx'):
                         result_latex += f"\\\\[0.3em] \\Delta x = {result['dx']:.4g}"
                     if result.get('dt'):
@@ -1272,32 +1181,29 @@ def calculate():
                         result_latex += f"\\\\[0.3em] \\text{{{result['stability']}}}"
                     if result.get('converged') is not None:
                         result_latex += f"\\\\[0.3em] \\text{{Convergenza: {result['converged']} in {result['iterations']} iterazioni}}"
-                    
                     if result.get('plot_data'):
                         plot_data = result['plot_data']
-                    
                     steps_didattici = [
                         f"\\text{{Tipo PDE: {pde_labels.get(pde_type, pde_type)}}}",
                         f"\\text{{Metodo numerico: {method}}}",
                     ]
                     if result.get('stability'):
                         steps_didattici.append(f"\\text{{Stabilità: {result['stability']}}}")
-            
             except Exception as e_pde:
                 traceback.print_exc()
-                result_latex = f"\\text{{Errore PDE numerica: {e_pde}}}"
-        
+                report = ErrorReporter.classify(e_pde, context={'action': 'solve_pde_numeric'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         # =====================================================================
         # PDE 2D VIA WOLFRAM NDSOLVE
         # =====================================================================
-        # ← MODIFICATO: ora questa action reindirizza al job asincrono.
-        #    Il calcolo vero è in `_solve_pde_2d_wolfram_blocking` + route /api/pde2d/start.
         elif action == 'solve_pde_2d_wolfram':
             return jsonify({
                 'success': False,
                 'error': 'Endpoint deprecato. Usa /api/pde2d/start per la PDE 2D.'
-            }), 410
-        
+            }),410
         # =====================================================================
         # INTEGRALI INDEFINITI
         # =====================================================================
@@ -1305,16 +1211,16 @@ def calculate():
             try:
                 expr_obj = parse_expression(expr_raw, complex_mode)
                 result = integrator.integrate(expr_obj, var_target)
-                
+
                 if result.result is not None:
                     result_latex = (f"\\int {expr_obj.to_latex()} \\, d{var_target} = "
                                     f"{result.result.to_latex()} + C")
                 else:
                     result_latex = (f"\\int {expr_obj.to_latex()} \\, d{var_target} = "
                                     f"{result.value} + C")
-                
+
                 steps_didattici = [f"\\text{{Tecnica: {result.technique}}}"] + result.steps
-                
+
                 try:
                     if result.result is not None:
                         x_plot = np.linspace(a, b, 400)
@@ -1337,8 +1243,11 @@ def calculate():
                     pass
             except Exception as e:
                 traceback.print_exc()
-                result_latex = f"\\text{{Errore nell'integrazione: {e}}}"
-        
+                report = ErrorReporter.classify(e, context={'action': 'integrate_symbolic'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         # =====================================================================
         # INTEGRALI DEFINITI
         # =====================================================================
@@ -1347,9 +1256,8 @@ def calculate():
                 expr_obj = parse_expression(expr_raw, complex_mode)
                 a_val = float(data.get('a', 0))
                 b_val = float(data.get('b', 1))
-                
                 result = integrator.integrate_definite(expr_obj, var_target, a_val, b_val)
-                
+
                 if result.result is not None:
                     result_latex = (
                         f"\\int_{{{a_val}}}^{{{b_val}}} {expr_obj.to_latex()} \\, d{var_target} "
@@ -1361,9 +1269,9 @@ def calculate():
                         f"\\int_{{{a_val}}}^{{{b_val}}} {expr_obj.to_latex()} \\, d{var_target} "
                         f"\\approx {result.value:.6f}"
                     )
-                
+
                 steps_didattici = [f"\\text{{Tecnica: {result.technique}}}"] + result.steps
-                
+
                 try:
                     x_plot = np.linspace(a_val, b_val, 400)
                     y_plot = []
@@ -1375,7 +1283,6 @@ def calculate():
                             y_plot.append(float(v) if np.isfinite(v) else None)
                         except:
                             y_plot.append(None)
-                    
                     plot_data = {
                         "is_3d": False,
                         "x": x_plot.tolist(),
@@ -1387,61 +1294,69 @@ def calculate():
                     pass
             except Exception as e:
                 traceback.print_exc()
-                result_latex = f"\\text{{Errore nell'integrale definito: {e}}}"
-        
+                report = ErrorReporter.classify(e, context={'action': 'integrate_definite'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         # =====================================================================
         # DERIVATE
         # =====================================================================
         elif action in ['derivative', 'derivative_n']:
-            expr_obj = parse_expression(expr_raw, complex_mode)
-            
-            var_input = var_target
-            order = min(order_val, 5)
-            
-            if order > 5:
-                result_latex = "\\text{Ordine massimo consentito: 5}"
-            else:
-                res_obj = expr_obj
-                for i in range(order):
-                    res_obj = res_obj.diff(var_input)
-                    steps_didattici.append(f"Derivata {i+1}° ordine rispetto a {var_input}")
-                
-                try:
-                    res_obj_simplified = deep_simplify(res_obj)
-                except RecursionError:
-                    res_obj_simplified = res_obj
-                
-                if order == 1:
-                    result_latex = "\\frac{d}{d" + var_input + "} " + expr_obj.to_latex() + " = " + res_obj_simplified.to_latex()
+            try:
+                expr_obj = parse_expression(expr_raw, complex_mode)
+                var_input = var_target
+                order = min(order_val, 5)
+
+                if order > 5:
+                    result_latex = "\\text{Ordine massimo consentito: 5}"
                 else:
-                    result_latex = "\\frac{d^{" + str(order) + "}}{d" + var_input + "^{" + str(order) + "}} " + expr_obj.to_latex() + " = " + res_obj_simplified.to_latex()
-                
-                try:
-                    x_plot = np.linspace(a, b, 400)
-                    y_plot = []
-                    for xv in x_plot:
-                        try:
-                            v = res_obj_simplified.evaluate({'x': float(xv)})
-                            if isinstance(v, complex):
-                                v = v.real
-                            y_plot.append(float(v) if np.isfinite(v) else None)
-                        except:
-                            y_plot.append(None)
-                    plot_data = {
-                        "is_3d": False,
-                        "x": x_plot.tolist(),
-                        "y_orig": y_plot,
-                        "title": f"$f'({var_input}) = {res_obj_simplified.to_latex()}$"
-                    }
-                except:
-                    pass
-        
+                    res_obj = expr_obj
+                    for i in range(order):
+                        res_obj = res_obj.diff(var_input)
+                        steps_didattici.append(f"Derivata {i+1}° ordine rispetto a {var_input}")
+                    try:
+                        res_obj_simplified = deep_simplify(res_obj)
+                    except RecursionError:
+                        res_obj_simplified = res_obj
+
+                    if order == 1:
+                        result_latex = "\\frac{d}{d" + var_input + "} " + expr_obj.to_latex() + " = " + res_obj_simplified.to_latex()
+                    else:
+                        result_latex = "\\frac{d^{" + str(order) + "}}{d" + var_input + "^{" + str(order) + "}} " + expr_obj.to_latex() + " = " + res_obj_simplified.to_latex()
+
+                    try:
+                        x_plot = np.linspace(a, b, 400)
+                        y_plot = []
+                        for xv in x_plot:
+                            try:
+                                v = res_obj_simplified.evaluate({'x': float(xv)})
+                                if isinstance(v, complex):
+                                    v = v.real
+                                y_plot.append(float(v) if np.isfinite(v) else None)
+                            except:
+                                y_plot.append(None)
+                        plot_data = {
+                            "is_3d": False,
+                            "x": x_plot.tolist(),
+                            "y_orig": y_plot,
+                            "title": f"$f'({var_input}) = {res_obj_simplified.to_latex()}$"
+                        }
+                    except:
+                        pass
+            except Exception as e:
+                traceback.print_exc()
+                report = ErrorReporter.classify(e, context={'action': 'derivative'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         # =====================================================================
         # LIMITI
         # =====================================================================
         elif action == 'limit':
-            expr_obj = parse_expression(expr_raw, complex_mode)
             try:
+                expr_obj = parse_expression(expr_raw, complex_mode)
                 limit_res = calculate_limit(expr_obj, var_target, x0_val)
                 if isinstance(limit_res, (int, float)):
                     res_str = str(limit_res)
@@ -1449,17 +1364,21 @@ def calculate():
                     res_str = "\\text{" + str(limit_res) + "}"
                 result_latex = "\\lim_{" + var_target + " \\to " + str(x0_val) + "} " + expr_obj.to_latex() + " = " + res_str
             except Exception as e:
-                result_latex = "\\text{Errore nel calcolo del limite: " + str(e) + "}"
-        
+                traceback.print_exc()
+                report = ErrorReporter.classify(e, context={'action': 'limit'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         # =====================================================================
         # SEMPLIFICAZIONE
         # =====================================================================
         elif action == 'simplify':
-            expr_obj = parse_expression(expr_raw, complex_mode)
             try:
+                expr_obj = parse_expression(expr_raw, complex_mode)
                 simplified = deep_simplify(expr_obj)
                 result_latex = "f(" + var_target + ") = " + simplified.to_latex()
-                
+
                 x_plot = np.linspace(a, b, 500)
                 y_plot = []
                 for xv in x_plot:
@@ -1470,7 +1389,7 @@ def calculate():
                         y_plot.append(float(v) if np.isfinite(v) else None)
                     except:
                         y_plot.append(None)
-                
+
                 plot_data = {
                     "is_3d": False,
                     "x": x_plot.tolist(),
@@ -1478,36 +1397,41 @@ def calculate():
                     "title": f"$f({var_target}) = {simplified.to_latex()}$"
                 }
             except Exception as e:
-                result_latex = "\\text{Errore nella semplificazione: " + str(e) + "}"
-        
+                traceback.print_exc()
+                report = ErrorReporter.classify(e, context={'action': 'simplify'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         # =====================================================================
         # VALUTAZIONE NUMERICA
         # =====================================================================
         elif action == 'evaluate':
-            expr_obj = parse_expression(expr_raw, complex_mode)
             try:
+                expr_obj = parse_expression(expr_raw, complex_mode)
                 x_val = data.get('x_val', 0)
                 if complex_mode and isinstance(x_val, str) and 'i' in x_val:
                     x_val = parse_complex_number(x_val)
                 if not isinstance(x_val, complex):
                     x_val = float(x_val) if x_val else 0
-                
                 result_num = expr_obj.evaluate({'x': x_val})
-                
                 if isinstance(result_num, complex):
                     result_latex = "f(" + format_complex_result(x_val) + ") = " + format_complex_result(result_num)
                 else:
                     result_latex = "f(" + str(x_val) + ") = " + f"{result_num:.6f}"
             except Exception as e:
-                result_latex = "\\text{Errore nella valutazione: " + str(e) + "}"
-        
+                traceback.print_exc()
+                report = ErrorReporter.classify(e, context={'action': 'evaluate'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         # =====================================================================
         # RISOLUTORE EQUAZIONI
         # =====================================================================
         elif action == 'solve_equation':
             try:
                 var_name = data.get('eq_var', var_target or 'x').strip() or 'x'
-                
                 use_general_solver = (
                     '=' in expr_raw
                     or any(kw in expr_raw for kw in [
@@ -1517,12 +1441,17 @@ def calculate():
                         'cbrt', 'root('
                     ])
                 )
-                
+
                 if use_general_solver:
                     result = solve_equation(expr_raw, var_name)
-                    
                     if not result.get('success'):
-                        result_latex = f"\\text{{Errore: {result.get('error', 'sconosciuto')}}}"
+                        report = ErrorReporter.from_message(
+                            result.get('error', 'sconosciuto'),
+                            context={'action': 'solve_equation'}
+                        )
+                        result_latex = f"\\text{{{report.reason}}}"
+                        response_extras['error_hint'] = report.hint
+                        response_extras['error_suggestion'] = report.suggestion
                     else:
                         kind = result.get('kind', 'unknown')
                         kind_labels = {
@@ -1537,10 +1466,8 @@ def calculate():
                             'generic': 'Generica'
                         }
                         kind_label = kind_labels.get(kind, kind.capitalize())
-                        
                         result_latex = f"\\text{{Tipo: {kind_label}}}"
                         result_latex += f"\\\\[0.5em] \\text{{Metodo: {result.get('method', '?')}}}"
-                        
                         roots_latex = result.get('roots_latex', [])
                         if roots_latex:
                             result_latex += f"\\\\[0.5em]"
@@ -1550,20 +1477,16 @@ def calculate():
                                     result_latex += " \\quad "
                         else:
                             result_latex += f"\\\\[0.5em] \\text{{Nessuna soluzione reale}}"
-                        
                         is_periodic = result.get('periodic', False)
                         if is_periodic:
                             result_latex += f"\\\\[0.5em] \\text{{(soluzioni periodiche, }} k \\in \\mathbb{{Z}}\\text{{)}}"
                             response_extras['periodic'] = True
-                        
                         steps_didattici = result.get('steps', [])
-                        
                         excluded = result.get('excluded', [])
                         if excluded:
                             steps_didattici.append(
                                 f"\\text{{Radici escluse (dominio): {', '.join(excluded)}}}"
                             )
-                        
                         try:
                             x_sym = sp.Symbol(var_name, real=True)
                             if '=' in expr_raw:
@@ -1573,10 +1496,8 @@ def calculate():
                                 f_expr = sp.simplify(left - right)
                             else:
                                 f_expr = sp.sympify(expr_raw, locals={var_name: x_sym})
-                            
                             x_plot = np.linspace(a, b, 800)
                             y_plot = _eval_expr_grid(f_expr, x_sym, x_plot)
-                            
                             traces = [{
                                 "x": x_plot.tolist(),
                                 "y": y_plot,
@@ -1585,7 +1506,6 @@ def calculate():
                                 "name": f"f({var_name})",
                                 "line": {"color": "#3498db", "width": 2.5}
                             }]
-                            
                             traces.append({
                                 "x": [float(x_plot[0]), float(x_plot[-1])],
                                 "y": [0, 0],
@@ -1594,7 +1514,6 @@ def calculate():
                                 "name": "y = 0",
                                 "line": {"color": "#94a3b8", "width": 1, "dash": "dash"}
                             })
-                            
                             root_x = []
                             for r in result.get('roots', []):
                                 try:
@@ -1603,7 +1522,6 @@ def calculate():
                                         root_x.append(rv.real)
                                 except Exception:
                                     pass
-                            
                             if root_x:
                                 traces.append({
                                     "x": root_x,
@@ -1615,7 +1533,6 @@ def calculate():
                                     "text": [f"x={r:.3g}" for r in root_x],
                                     "textposition": "top center"
                                 })
-                            
                             plot_data = {
                                 "is_3d": False,
                                 "x": x_plot.tolist(),
@@ -1627,23 +1544,17 @@ def calculate():
                             }
                         except Exception as e_plot:
                             print(f"Errore plot equazione: {e_plot}")
-                
                 else:
                     coeffs = data.get('coefficients', None)
-                    
                     if not coeffs:
                         expr_clean = expr_raw.replace(' ', '').replace('=0', '').replace('= 0', '')
                         coeffs = parse_polynomial_string(expr_clean)
-                    
                     if not coeffs or len(coeffs) < 2:
                         raise ValueError("Polinomio non valido: servono almeno 2 coefficienti")
-                    
                     result = solve_polynomial(coeffs)
-                    
                     degree = result['degree']
                     roots = result['roots']
                     roots_latex = result['roots_latex']
-                    
                     eq_terms = []
                     for i, c in enumerate(coeffs):
                         deg = len(coeffs) - 1 - i
@@ -1665,21 +1576,16 @@ def calculate():
                                 eq_terms.append(f"-x^{{{deg}}}")
                             else:
                                 eq_terms.append(f"{c:.6g}x^{{{deg}}}")
-                    
                     eq_str = " + ".join(eq_terms).replace("+ -", "- ")
-                    
                     result_latex = f"\\text{{Equazione di grado {degree}: }} {eq_str} = 0"
                     result_latex += f"\\\\[0.5em] \\text{{Metodo: {result['method']}}}"
                     result_latex += f"\\\\[0.5em] \\text{{Radici reali: {result['real_count']}, complesse: {result['complex_count']}}}"
                     result_latex += "\\\\[0.5em]"
-                    
                     for i, r_latex in enumerate(roots_latex, 1):
                         result_latex += f"x_{{{i}}} = {r_latex}"
                         if i < len(roots_latex):
                             result_latex += " \\quad "
-                    
                     steps_didattici = result.get('steps', [])
-                    
                     try:
                         x_plot = np.linspace(a, b, 800)
                         y_plot = []
@@ -1688,7 +1594,6 @@ def calculate():
                             for c in coeffs:
                                 val = val * xv + c
                             y_plot.append(float(val) if np.isfinite(val) else None)
-                        
                         real_roots = [r for r in roots if abs(r.imag) < 1e-9]
                         root_traces = []
                         if real_roots:
@@ -1700,7 +1605,6 @@ def calculate():
                                 "name": "Radici reali",
                                 "marker": {"color": "#e74c3c", "size": 12, "symbol": "x"}
                             })
-                        
                         traces = [{
                             "x": x_plot.tolist(),
                             "y": y_plot,
@@ -1709,7 +1613,6 @@ def calculate():
                             "name": f"P(x)",
                             "line": {"color": "#3498db", "width": 2.5}
                         }] + root_traces
-                        
                         plot_data = {
                             "is_3d": False,
                             "x": x_plot.tolist(),
@@ -1721,11 +1624,13 @@ def calculate():
                         }
                     except Exception as e_plot:
                         print(f"Errore plot equazione: {e_plot}")
-                
             except Exception as e_eq:
                 traceback.print_exc()
-                result_latex = f"\\text{{Errore risoluzione equazione: {e_eq}}}"
-        
+                report = ErrorReporter.classify(e_eq, context={'action': 'solve_equation'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         # =====================================================================
         # DISEQUAZIONI
         # =====================================================================
@@ -1733,45 +1638,41 @@ def calculate():
             try:
                 ineq_kind = data.get('ineq_kind', 'lt')
                 ineq_var = data.get('ineq_var', 'x').strip() or 'x'
-                
                 if ineq_kind == 'auto':
                     result = solve_inequality_from_string(expr_raw, ineq_var)
                 else:
                     result = solve_inequality(expr_raw, ineq_var, ineq_kind)
-                
                 if not result.get('success'):
-                    result_latex = f"\\text{{Errore: {result.get('error', 'sconosciuto')}}}"
+                    report = ErrorReporter.from_message(
+                        result.get('error', 'sconosciuto'),
+                        context={'action': 'solve_inequality'}
+                    )
+                    result_latex = f"\\text{{{report.reason}}}"
+                    response_extras['error_hint'] = report.hint
+                    response_extras['error_suggestion'] = report.suggestion
                 else:
                     result_latex = result['result']
                     steps_didattici = result.get('steps', [])
-                    
                     response_extras = {
                         'periodic': result.get('periodic', False),
                         'method': result.get('method', ''),
                         'intervals_text': result.get('intervals_text', '')
                     }
-                    
                     try:
                         x_sym = sp.Symbol(ineq_var, real=True)
                         f_expr = sp.sympify(expr_raw, locals={ineq_var: x_sym})
-                        
                         x_plot = np.linspace(a, b, 800)
                         y_list = _eval_expr_grid(f_expr, x_sym, x_plot)
                         y_arr = np.array([v if v is not None else np.nan for v in y_list], dtype=float)
-                        
                         op_map = {
-                            'lt': lambda v: v < 0,
-                            'le': lambda v: v <= 0,
-                            'gt': lambda v: v > 0,
-                            'ge': lambda v: v >= 0,
-                            'ne': lambda v: v != 0,
-                            'eq': lambda v: v == 0,
+                            'lt': lambda v: v < 0, 'le': lambda v: v <= 0,
+                            'gt': lambda v: v > 0, 'ge': lambda v: v >= 0,
+                            'ne': lambda v: v != 0, 'eq': lambda v: v == 0,
                         }
                         mask_func = op_map.get(ineq_kind, lambda v: v < 0)
                         with np.errstate(invalid='ignore'):
                             mask = mask_func(y_arr)
                         mask = np.where(np.isfinite(y_arr), mask, False)
-                        
                         traces = [{
                             "x": x_plot.tolist(),
                             "y": y_list,
@@ -1780,7 +1681,6 @@ def calculate():
                             "name": f"f({ineq_var})",
                             "line": {"color": "#ec4899", "width": 2.5}
                         }]
-                        
                         sol_x = x_plot[mask].tolist()
                         sol_y = y_arr[mask].tolist()
                         if sol_x:
@@ -1796,7 +1696,6 @@ def calculate():
                                     "symbol": "square"
                                 }
                             })
-                        
                         traces.append({
                             "x": [float(x_plot[0]), float(x_plot[-1])],
                             "y": [0, 0],
@@ -1805,7 +1704,6 @@ def calculate():
                             "name": "y = 0",
                             "line": {"color": "#94a3b8", "width": 1, "dash": "dash"}
                         })
-                        
                         cp_real = _real_critical_points(f_expr, x_sym, a, b)
                         if cp_real:
                             cp_y = []
@@ -1825,7 +1723,6 @@ def calculate():
                                 "textposition": "top center",
                                 "textfont": {"size": 10, "color": "#ef4444"}
                             })
-                        
                         plot_data = {
                             "is_3d": False,
                             "x": x_plot.tolist(),
@@ -1838,11 +1735,13 @@ def calculate():
                     except Exception as e_plot:
                         print(f"Errore plot disequazione: {e_plot}")
                         traceback.print_exc()
-            
             except Exception as e_ineq:
                 traceback.print_exc()
-                result_latex = f"\\text{{Errore disequazione: {e_ineq}}}"
-        
+                report = ErrorReporter.classify(e_ineq, context={'action': 'solve_inequality'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         # =====================================================================
         # ANALISI COMPLETA DI DISEQUAZIONE
         # =====================================================================
@@ -1850,9 +1749,14 @@ def calculate():
             try:
                 ineq_var = data.get('ineq_var', 'x').strip() or 'x'
                 result = analyze_inequality(expr_raw, ineq_var)
-                
                 if not result.get('success'):
-                    result_latex = f"\\text{{Errore: {result.get('error', 'sconosciuto')}}}"
+                    report = ErrorReporter.from_message(
+                        result.get('error', 'sconosciuto'),
+                        context={'action': 'analyze_inequality'}
+                    )
+                    result_latex = f"\\text{{{report.reason}}}"
+                    response_extras['error_hint'] = report.hint
+                    response_extras['error_suggestion'] = report.suggestion
                 else:
                     x_sym = sp.Symbol(ineq_var, real=True)
                     try:
@@ -1860,7 +1764,6 @@ def calculate():
                         f_latex = sp.latex(f_expr)
                     except Exception:
                         f_latex = expr_raw
-                    
                     rows = []
                     any_periodic = False
                     for kind in ['lt', 'le', 'gt', 'ge']:
@@ -1881,12 +1784,10 @@ def calculate():
                                 f"f({ineq_var}) {symbol} 0 "
                                 f"\\;\\Rightarrow\\; \\text{{non risolvibile}}"
                             )
-                    
                     result_latex = f"\\text{{Studio del segno di }} f({ineq_var}) = {f_latex}"
                     result_latex += "\\\\[0.5em]"
                     for row in rows:
                         result_latex += row + " \\\\[0.3em] "
-                    
                     steps_didattici = [f"\\text{{Studio del segno di }} f({ineq_var})"]
                     for kind in ['lt', 'le', 'gt', 'ge']:
                         r = result['results'].get(kind, {})
@@ -1894,16 +1795,13 @@ def calculate():
                             symbol = {'lt': '<', 'le': '≤', 'gt': '>', 'ge': '≥'}[kind]
                             steps_didattici.append(f"\\textbf{{Caso }} f {symbol} 0")
                             steps_didattici.extend(r.get('steps', []))
-                    
                     response_extras = {
                         'periodic': any_periodic,
                         'method': 'analisi_multipla'
                     }
-                    
                     try:
                         x_plot = np.linspace(a, b, 800)
                         y_list = _eval_expr_grid(f_expr, x_sym, x_plot)
-                        
                         traces = [{
                             "x": x_plot.tolist(),
                             "y": y_list,
@@ -1912,7 +1810,6 @@ def calculate():
                             "name": f"f({ineq_var})",
                             "line": {"color": "#8b5cf6", "width": 2.5}
                         }]
-                        
                         traces.append({
                             "x": [float(x_plot[0]), float(x_plot[-1])],
                             "y": [0, 0],
@@ -1921,7 +1818,6 @@ def calculate():
                             "name": "y = 0",
                             "line": {"color": "#94a3b8", "width": 1, "dash": "dash"}
                         })
-                        
                         cp_real = _real_critical_points(f_expr, x_sym, a, b)
                         if cp_real:
                             cp_y = []
@@ -1940,7 +1836,6 @@ def calculate():
                                 "text": [f"x={c:.3g}" for c in cp_real],
                                 "textposition": "top center"
                             })
-                        
                         plot_data = {
                             "is_3d": False,
                             "x": x_plot.tolist(),
@@ -1953,11 +1848,13 @@ def calculate():
                     except Exception as e_plot:
                         print(f"Errore plot analisi disequazione: {e_plot}")
                         traceback.print_exc()
-            
             except Exception as e_ai:
                 traceback.print_exc()
-                result_latex = f"\\text{{Errore analisi: {e_ai}}}"
-        
+                report = ErrorReporter.classify(e_ai, context={'action': 'analyze_inequality'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         # =====================================================================
         # TRASFORMATA DI LAPLACE
         # =====================================================================
@@ -1966,25 +1863,20 @@ def calculate():
                 t_var = data.get('laplace_t_var', 't')
                 s_var = data.get('laplace_s_var', 's')
                 mode = data.get('laplace_mode', 'forward')
-                
                 if mode == 'inverse':
                     result = inverse_laplace_transform(expr_raw, s_var, t_var)
                 else:
                     result = laplace_transform(expr_raw, t_var, s_var)
-                
                 if result.get('success'):
                     result_latex = result['result']
                     steps_didattici = result.get('steps', [])
-                    
                     try:
                         s_sym = sp.Symbol(s_var, complex=True)
                         t_sym = sp.Symbol(t_var, positive=True)
-                        
                         if mode == 'inverse':
                             f_expr = sp.sympify(result['result_raw'], locals={t_var: t_sym})
                             x_plot = np.linspace(0.001, b if b > 0 else 10, 400)
                             y_plot = _eval_expr_grid(f_expr, t_sym, x_plot)
-                            
                             plot_data = {
                                 "is_3d": False,
                                 "x": x_plot.tolist(),
@@ -1995,7 +1887,6 @@ def calculate():
                             F_expr = sp.sympify(result['result_raw'], locals={s_var: s_sym})
                             s_plot = np.linspace(-10, 10, 400)
                             y_plot = _eval_expr_grid(F_expr, s_sym, s_plot)
-                            
                             plot_data = {
                                 "is_3d": False,
                                 "x": s_plot.tolist(),
@@ -2005,11 +1896,20 @@ def calculate():
                     except Exception as e_plot:
                         print(f"Errore plot Laplace: {e_plot}")
                 else:
-                    result_latex = f"\\text{{Errore: {result.get('error', 'sconosciuto')}}}"
+                    report = ErrorReporter.from_message(
+                        result.get('error', 'sconosciuto'),
+                        context={'action': 'laplace'}
+                    )
+                    result_latex = f"\\text{{{report.reason}}}"
+                    response_extras['error_hint'] = report.hint
+                    response_extras['error_suggestion'] = report.suggestion
             except Exception as e_lap:
                 traceback.print_exc()
-                result_latex = f"\\text{{Errore Laplace: {e_lap}}}"
-        
+                report = ErrorReporter.classify(e_lap, context={'action': 'laplace'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         # =====================================================================
         # TRASFORMATA DI FOURIER
         # =====================================================================
@@ -2017,18 +1917,25 @@ def calculate():
             try:
                 x_var = data.get('fourier_x_var', 'x')
                 k_var = data.get('fourier_k_var', 'k')
-                
                 result = fourier_transform(expr_raw, x_var, k_var)
-                
                 if result.get('success'):
                     result_latex = result['result']
                     steps_didattici = result.get('steps', [])
                 else:
-                    result_latex = f"\\text{{Errore: {result.get('error', 'sconosciuto')}}}"
+                    report = ErrorReporter.from_message(
+                        result.get('error', 'sconosciuto'),
+                        context={'action': 'fourier'}
+                    )
+                    result_latex = f"\\text{{{report.reason}}}"
+                    response_extras['error_hint'] = report.hint
+                    response_extras['error_suggestion'] = report.suggestion
             except Exception as e_f:
                 traceback.print_exc()
-                result_latex = f"\\text{{Errore Fourier: {e_f}}}"
-        
+                report = ErrorReporter.classify(e_f, context={'action': 'fourier'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         # =====================================================================
         # TRASFORMATA Z
         # =====================================================================
@@ -2036,32 +1943,37 @@ def calculate():
             try:
                 n_var = data.get('z_n_var', 'n')
                 z_var = data.get('z_z_var', 'z')
-                
                 result = z_transform(expr_raw, n_var, z_var)
-                
                 if result.get('success'):
                     result_latex = result['result']
                     steps_didattici = result.get('steps', [])
                 else:
-                    result_latex = f"\\text{{Errore: {result.get('error', 'sconosciuto')}}}"
+                    report = ErrorReporter.from_message(
+                        result.get('error', 'sconosciuto'),
+                        context={'action': 'z_transform'}
+                    )
+                    result_latex = f"\\text{{{report.reason}}}"
+                    response_extras['error_hint'] = report.hint
+                    response_extras['error_suggestion'] = report.suggestion
             except Exception as e_z:
                 traceback.print_exc()
-                result_latex = f"\\text{{Errore Z-transform: {e_z}}}"
-        
+                report = ErrorReporter.classify(e_z, context={'action': 'z_transform'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         # =====================================================================
         # CONICHE
         # =====================================================================
         elif action == 'analyze_conic':
             try:
                 result = analyze_conic(expr_raw)
-                
                 result_latex = ""
                 steps_didattici = []
                 plot_data = {"is_3d": False}
-                
                 if result.get('success'):
                     conic_type = result.get('type', 'sconosciuta')
-                    
+
                     def fmt(v):
                         try:
                             if isinstance(v, (int, float)):
@@ -2071,16 +1983,14 @@ def calculate():
                             return str(v)
                         except:
                             return str(v)
-                    
+
                     result_latex = f"\\text{{Tipo: {conic_type.capitalize()}}}"
-                    
                     if conic_type == 'circonferenza':
                         cx, cy = result.get('center', (0, 0))
                         r = result.get('radius', 0)
                         result_latex += f"\\\\[0.5em] \\text{{Centro: }} C = ({fmt(cx)}, {fmt(cy)})"
                         result_latex += f"\\\\[0.3em] \\text{{Raggio: }} r = {fmt(r)}"
                         result_latex += f"\\\\[0.3em] \\text{{Equazione: }} {result.get('canonical', '')}"
-                    
                     elif conic_type == 'ellisse':
                         cx, cy = result.get('center', (0, 0))
                         a_val = result.get('a', 0)
@@ -2093,7 +2003,6 @@ def calculate():
                         result_latex += f"\\\\[0.3em] \\text{{Eccentricità: }} e = {fmt(e)}"
                         result_latex += f"\\\\[0.3em] \\text{{Fuochi: }} F_1 = ({fmt(f1[0])}, {fmt(f1[1])}), F_2 = ({fmt(f2[0])}, {fmt(f2[1])})"
                         result_latex += f"\\\\[0.3em] \\text{{Equazione: }} {result.get('canonical', '')}"
-                    
                     elif conic_type == 'iperbole':
                         cx, cy = result.get('center', (0, 0))
                         a_val = result.get('a', 0)
@@ -2109,7 +2018,6 @@ def calculate():
                         if asymptotes and len(asymptotes) >= 2:
                             result_latex += f"\\\\[0.3em] \\text{{Asintoti: }} {asymptotes[0]} \\text{{ e }} {asymptotes[1]}"
                         result_latex += f"\\\\[0.3em] \\text{{Equazione: }} {result.get('canonical', '')}"
-                    
                     elif conic_type == 'parabola':
                         vertex = result.get('vertex', (0, 0))
                         focus = result.get('focus', (0, 0))
@@ -2119,9 +2027,7 @@ def calculate():
                         result_latex += f"\\\\[0.3em] \\text{{Asse: }} {result.get('axis', '')}"
                         result_latex += f"\\\\[0.3em] \\text{{Apertura: }} {result.get('opening', '')}"
                         result_latex += f"\\\\[0.3em] \\text{{Equazione: }} {result.get('canonical', '')}"
-                    
                     steps_didattici = result.get('steps', [])
-                    
                     try:
                         pd = result.get('plot_data')
                         if pd and isinstance(pd, dict):
@@ -2136,17 +2042,21 @@ def calculate():
                     except Exception as e_pd:
                         print(f"[conics] errore plot_data: {e_pd}")
                         plot_data = {"is_3d": False}
-                
                 else:
-                    result_latex = f"\\text{{Errore: {result.get('error', 'sconosciuto')}}}"
-                    if 'classification' in result:
-                        cls = result['classification']
-                        result_latex += f"\\\\[0.5em] \\text{{Classificazione: {cls.get('type', '')} {cls.get('subtype', '')}}}"
-            
+                    report = ErrorReporter.from_message(
+                        result.get('error', 'sconosciuto'),
+                        context={'action': 'analyze_conic'}
+                    )
+                    result_latex = f"\\text{{{report.reason}}}"
+                    response_extras['error_hint'] = report.hint
+                    response_extras['error_suggestion'] = report.suggestion
             except Exception as e_conic:
                 traceback.print_exc()
-                result_latex = f"\\text{{Errore analisi conica: {str(e_conic)}}}"
-        
+                report = ErrorReporter.classify(e_conic, context={'action': 'analyze_conic'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         # =====================================================================
         # GRAFICI 3D - SUPERFICIE z = f(x, y)
         # =====================================================================
@@ -2159,7 +2069,6 @@ def calculate():
                 resolution = int(data.get('resolution', 50))
                 colorscale = data.get('colorscale', 'Viridis')
                 use_complex = bool(data.get('use_complex', False))
-                
                 result = generate_surface_3d(
                     expr_raw,
                     x_range=(xmin, xmax),
@@ -2168,37 +2077,35 @@ def calculate():
                     colorscale=colorscale,
                     use_complex=use_complex
                 )
-                
                 if result.get('success'):
                     result_latex = f"z = {result['expression']}"
                     if use_complex:
                         result_latex = f"|z| = |{result['expression']}|"
-                    
                     plot_data = {
                         "is_3d": True,
-                        "x": result['x'],
-                        "y": result['y'],
-                        "z": result['z'],
+                        "x": result['x'], "y": result['y'], "z": result['z'],
                         "title": result['title'],
                         "colorscale": result['colorscale'],
                         "surface_type": "surface"
                     }
-                    
-                    steps_didattici.append(
-                        f"\\text{{Griglia: }} {result['resolution']} \\times {result['resolution']}"
-                    )
-                    steps_didattici.append(
-                        f"\\text{{Range x: }} [{xmin}, {xmax}]"
-                    )
-                    steps_didattici.append(
-                        f"\\text{{Range y: }} [{ymin}, {ymax}]"
-                    )
+                    steps_didattici.append(f"\\text{{Griglia: }} {result['resolution']} \\times {result['resolution']}")
+                    steps_didattici.append(f"\\text{{Range x: }} [{xmin}, {xmax}]")
+                    steps_didattici.append(f"\\text{{Range y: }} [{ymin}, {ymax}]")
                 else:
-                    result_latex = f"\\text{{Errore: {result.get('error', 'sconosciuto')}}}"
+                    report = ErrorReporter.from_message(
+                        result.get('error', 'sconosciuto'),
+                        context={'action': 'plot_3d_surface'}
+                    )
+                    result_latex = f"\\text{{{report.reason}}}"
+                    response_extras['error_hint'] = report.hint
+                    response_extras['error_suggestion'] = report.suggestion
             except Exception as e_3d:
                 traceback.print_exc()
-                result_latex = f"\\text{{Errore superficie 3D: {e_3d}}}"
-        
+                report = ErrorReporter.classify(e_3d, context={'action': 'plot_3d_surface'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         # =====================================================================
         # GRAFICI 3D - SUPERFICIE PARAMETRICA
         # =====================================================================
@@ -2213,7 +2120,6 @@ def calculate():
                 v_max = float(data.get('v_max', 3.141592654))
                 resolution = int(data.get('resolution', 40))
                 colorscale = data.get('colorscale', 'Viridis')
-                
                 result = generate_parametric_surface_3d(
                     expr_x, expr_y, expr_z,
                     u_range=(u_min, u_max),
@@ -2221,32 +2127,35 @@ def calculate():
                     resolution=resolution,
                     colorscale=colorscale
                 )
-                
                 if result.get('success'):
                     result_latex = f"\\text{{Superficie parametrica}}"
                     result_latex += f"\\\\[0.3em] x = {expr_x}"
                     result_latex += f"\\\\[0.3em] y = {expr_y}"
                     result_latex += f"\\\\[0.3em] z = {expr_z}"
-                    
                     plot_data = {
-                        "is_3d": True,
-                        "is_parametric": True,
-                        "x": result['x'],
-                        "y": result['y'],
-                        "z": result['z'],
+                        "is_3d": True, "is_parametric": True,
+                        "x": result['x'], "y": result['y'], "z": result['z'],
                         "title": result['title'],
                         "colorscale": result['colorscale']
                     }
-                    
                     steps_didattici.append(f"\\text{{Griglia: }} {resolution} \\times {resolution}")
                     steps_didattici.append(f"\\text{{u ∈ }} [{u_min}, {u_max}]")
                     steps_didattici.append(f"\\text{{v ∈ }} [{v_min}, {v_max}]")
                 else:
-                    result_latex = f"\\text{{Errore: {result.get('error', 'sconosciuto')}}}"
+                    report = ErrorReporter.from_message(
+                        result.get('error', 'sconosciuto'),
+                        context={'action': 'plot_3d_parametric_surface'}
+                    )
+                    result_latex = f"\\text{{{report.reason}}}"
+                    response_extras['error_hint'] = report.hint
+                    response_extras['error_suggestion'] = report.suggestion
             except Exception as e_par:
                 traceback.print_exc()
-                result_latex = f"\\text{{Errore superficie parametrica: {e_par}}}"
-        
+                report = ErrorReporter.classify(e_par, context={'action': 'plot_3d_parametric_surface'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         # =====================================================================
         # GRAFICI 3D - CURVA PARAMETRICA
         # =====================================================================
@@ -2259,37 +2168,39 @@ def calculate():
                 t_max = float(data.get('t_max', 12.566370614))
                 resolution = int(data.get('resolution', 500))
                 color = data.get('color', '#8b5cf6')
-                
                 result = generate_parametric_curve_3d(
                     expr_x, expr_y, expr_z,
                     t_range=(t_min, t_max),
                     resolution=resolution,
                     color=color
                 )
-                
                 if result.get('success'):
                     result_latex = f"\\text{{Curva parametrica 3D}}"
                     result_latex += f"\\\\[0.3em] x = {expr_x}"
                     result_latex += f"\\\\[0.3em] y = {expr_y}"
                     result_latex += f"\\\\[0.3em] z = {expr_z}"
                     result_latex += f"\\\\[0.3em] \\text{{t ∈ }} [{t_min}, {t_max}]"
-                    
                     plot_data = {
-                        "is_3d": True,
-                        "is_curve": True,
-                        "x": result['x'],
-                        "y": result['y'],
-                        "z": result['z'],
+                        "is_3d": True, "is_curve": True,
+                        "x": result['x'], "y": result['y'], "z": result['z'],
                         "title": result['title'],
                         "color": result.get('color', '#8b5cf6')
                     }
-                    
                     steps_didattici.append(f"\\text{{Punti: }} {len(result['x'])}")
                 else:
-                    result_latex = f"\\text{{Errore: {result.get('error', 'sconosciuto')}}}"
+                    report = ErrorReporter.from_message(
+                        result.get('error', 'sconosciuto'),
+                        context={'action': 'plot_3d_parametric_curve'}
+                    )
+                    result_latex = f"\\text{{{report.reason}}}"
+                    response_extras['error_hint'] = report.hint
+                    response_extras['error_suggestion'] = report.suggestion
             except Exception as e_cur:
                 traceback.print_exc()
-                result_latex = f"\\text{{Errore curva parametrica: {e_cur}}}"
+                report = ErrorReporter.classify(e_cur, context={'action': 'plot_3d_parametric_curve'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
 
         # =====================================================================
         # INTEGRAZIONE POTENZE TRIGONOMETRICHE/IPERBOLICHE
@@ -2297,18 +2208,14 @@ def calculate():
         elif action == 'integrate_trig_power':
             try:
                 result = integrate_trig_power(expr_raw, var_target)
-                
                 if result.get('success'):
                     result_latex = result['result_latex']
                     steps_didattici = result.get('steps', [])
-                    
                     try:
                         x_sym = sp.Symbol(var_target, real=True)
                         F_expr = result['result']
-                        
                         x_plot = np.linspace(a, b, 400)
                         y_plot = _eval_expr_grid(F_expr, x_sym, x_plot)
-                        
                         plot_data = {
                             "is_3d": False,
                             "x": x_plot.tolist(),
@@ -2318,10 +2225,19 @@ def calculate():
                     except Exception as e_plot:
                         print(f"Errore plot trig: {e_plot}")
                 else:
-                    result_latex = f"\\text{{Errore: {result.get('error', 'sconosciuto')}}}"
+                    report = ErrorReporter.from_message(
+                        result.get('error', 'sconosciuto'),
+                        context={'action': 'integrate_trig_power'}
+                    )
+                    result_latex = f"\\text{{{report.reason}}}"
+                    response_extras['error_hint'] = report.hint
+                    response_extras['error_suggestion'] = report.suggestion
             except Exception as e_tp:
                 traceback.print_exc()
-                result_latex = f"\\text{{Errore integrazione trig: {e_tp}}}"
+                report = ErrorReporter.classify(e_tp, context={'action': 'integrate_trig_power'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
 
         # =====================================================================
         # ANALISI COMPLETA DI FUNZIONE
@@ -2329,64 +2245,47 @@ def calculate():
         elif action == 'function_analysis':
             try:
                 result = analyze_function(expr_raw, var_target)
-                
                 if result.get('success'):
                     result_latex = f"\\text{{Analisi di }} f({var_target}) = {result['expression']}"
-                    
                     for section in result.get('sections', []):
                         steps_didattici.append(
                             f"\\textbf{{{section['title']}}}\\\\[0.2em] {section['content']}"
                         )
-                    
                     if 'symmetry' in result:
                         sym_type = result['symmetry'].get('type', 'none')
                         if sym_type == 'even':
                             result_latex += " \\\\[0.3em] \\text{(funzione pari)}"
                         elif sym_type == 'odd':
                             result_latex += " \\\\[0.3em] \\text{(funzione dispari)}"
-                    
                     try:
                         x_sym = sp.Symbol(var_target, real=True)
                         f = sp.sympify(expr_raw, locals={var_target: x_sym})
                         f1 = sp.diff(f, x_sym)
                         f2 = sp.diff(f, x_sym, 2)
-                        
-                        x_min = a
-                        x_max = b
-                        
-                        x_plot = np.linspace(x_min, x_max, 800)
-                        
+                        x_plot = np.linspace(a, b, 800)
                         y_f = _eval_expr_grid(f, x_sym, x_plot)
                         y_f1 = _eval_expr_grid(f1, x_sym, x_plot)
                         y_f2 = _eval_expr_grid(f2, x_sym, x_plot)
-                        
                         traces = [
                             {
-                                "x": x_plot.tolist(),
-                                "y": y_f,
-                                "type": "scatter",
-                                "mode": "lines",
+                                "x": x_plot.tolist(), "y": y_f,
+                                "type": "scatter", "mode": "lines",
                                 "name": f"f({var_target})",
                                 "line": {"color": "#3498db", "width": 3}
                             },
                             {
-                                "x": x_plot.tolist(),
-                                "y": y_f1,
-                                "type": "scatter",
-                                "mode": "lines",
+                                "x": x_plot.tolist(), "y": y_f1,
+                                "type": "scatter", "mode": "lines",
                                 "name": f"f'({var_target})",
                                 "line": {"color": "#e74c3c", "width": 2, "dash": "dash"}
                             },
                             {
-                                "x": x_plot.tolist(),
-                                "y": y_f2,
-                                "type": "scatter",
-                                "mode": "lines",
+                                "x": x_plot.tolist(), "y": y_f2,
+                                "type": "scatter", "mode": "lines",
                                 "name": f"f''({var_target})",
                                 "line": {"color": "#27ae60", "width": 2, "dash": "dot"}
                             }
                         ]
-                        
                         if result.get('critical_points'):
                             cp_x = []
                             cp_y = []
@@ -2398,17 +2297,13 @@ def calculate():
                                     cp_y.append(cyv)
                                 except:
                                     pass
-                            
                             if cp_x:
                                 traces.append({
-                                    "x": cp_x,
-                                    "y": cp_y,
-                                    "type": "scatter",
-                                    "mode": "markers",
+                                    "x": cp_x, "y": cp_y,
+                                    "type": "scatter", "mode": "markers",
                                     "name": "Punti critici",
                                     "marker": {"color": "#f39c12", "size": 12, "symbol": "circle"}
                                 })
-                        
                         if result.get('inflection_points'):
                             ip_x = []
                             ip_y = []
@@ -2420,17 +2315,13 @@ def calculate():
                                     ip_y.append(iyv)
                                 except:
                                     pass
-                            
                             if ip_x:
                                 traces.append({
-                                    "x": ip_x,
-                                    "y": ip_y,
-                                    "type": "scatter",
-                                    "mode": "markers",
+                                    "x": ip_x, "y": ip_y,
+                                    "type": "scatter", "mode": "markers",
                                     "name": "Flessi",
                                     "marker": {"color": "#8e44ad", "size": 12, "symbol": "diamond"}
                                 })
-                        
                         plot_data = {
                             "is_3d": False,
                             "x": x_plot.tolist(),
@@ -2444,11 +2335,20 @@ def calculate():
                         print(f"Errore plot analisi: {e_plot}")
                         traceback.print_exc()
                 else:
-                    result_latex = f"\\text{{Errore: {result.get('error', 'sconosciuto')}}}"
+                    report = ErrorReporter.from_message(
+                        result.get('error', 'sconosciuto'),
+                        context={'action': 'function_analysis'}
+                    )
+                    result_latex = f"\\text{{{report.reason}}}"
+                    response_extras['error_hint'] = report.hint
+                    response_extras['error_suggestion'] = report.suggestion
             except Exception as e_fa:
                 traceback.print_exc()
-                result_latex = f"\\text{{Errore analisi funzione: {e_fa}}}"
-        
+                report = ErrorReporter.classify(e_fa, context={'action': 'function_analysis'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         # =====================================================================
         # SERIE DI TAYLOR
         # =====================================================================
@@ -2457,17 +2357,14 @@ def calculate():
                 expr_obj = parse_expression(expr_raw, complex_mode)
                 taylor_poly = get_taylor_series(expr_obj, var_target, x0_val, order_val)
                 result_latex = "T_{" + str(order_val) + "}(" + var_target + ") = " + taylor_poly.to_latex()
-                
                 try:
                     x_center = float(x0_val)
                     x_range = 2 * math.pi if abs(x_center) < 0.1 else max(5.0, abs(x_center) * 2 + 3)
                     x_min = x_center - x_range
                     x_max = x_center + x_range
-                    
                     x_plot = np.linspace(x_min, x_max, 500)
                     y_original = []
                     y_taylor = []
-                    
                     for xv in x_plot:
                         try:
                             v_orig = expr_obj.evaluate({var_target: float(xv)})
@@ -2476,7 +2373,6 @@ def calculate():
                             y_orig_val = float(v_orig) if np.isfinite(v_orig) else None
                         except:
                             y_orig_val = None
-                        
                         try:
                             v_taylor = taylor_poly.evaluate({var_target: float(xv)})
                             if isinstance(v_taylor, complex):
@@ -2484,10 +2380,8 @@ def calculate():
                             y_taylor_val = float(v_taylor) if np.isfinite(v_taylor) else None
                         except:
                             y_taylor_val = None
-                        
                         y_original.append(y_orig_val)
                         y_taylor.append(y_taylor_val)
-                    
                     taylor_orders = {}
                     max_compare_order = min(order_val + 3, 8)
                     for n in range(0, max_compare_order + 1):
@@ -2507,55 +2401,40 @@ def calculate():
                             taylor_orders[n] = y_poly_n
                         except:
                             pass
-                    
                     traces = []
-                    
                     traces.append({
-                        "x": x_plot.tolist(),
-                        "y": y_original,
-                        "type": "scatter",
-                        "mode": "lines",
+                        "x": x_plot.tolist(), "y": y_original,
+                        "type": "scatter", "mode": "lines",
                         "name": f"f({var_target})",
                         "line": {"color": "#3498db", "width": 3}
                     })
-                    
                     traces.append({
-                        "x": x_plot.tolist(),
-                        "y": y_taylor,
-                        "type": "scatter",
-                        "mode": "lines",
+                        "x": x_plot.tolist(), "y": y_taylor,
+                        "type": "scatter", "mode": "lines",
                         "name": f"T_{order_val}({var_target})",
                         "line": {"color": "#e74c3c", "width": 2.5}
                     })
-                    
                     colors = ['#27ae60', '#f39c12', '#9b59b6', '#16a085', '#e67e22', '#34495e', '#c0392b']
                     for i, (n, y_poly) in enumerate(sorted(taylor_orders.items())):
                         traces.append({
-                            "x": x_plot.tolist(),
-                            "y": y_poly,
-                            "type": "scatter",
-                            "mode": "lines",
+                            "x": x_plot.tolist(), "y": y_poly,
+                            "type": "scatter", "mode": "lines",
                             "name": f"T_{n}",
                             "line": {"color": colors[i % len(colors)], "width": 1, "dash": "dot"},
                             "opacity": 0.5
                         })
-                    
                     try:
                         y_at_x0 = expr_obj.evaluate({var_target: x_center})
                         if isinstance(y_at_x0, complex):
                             y_at_x0 = y_at_x0.real
-                        
                         traces.append({
-                            "x": [x_center],
-                            "y": [float(y_at_x0)],
-                            "type": "scatter",
-                            "mode": "markers",
+                            "x": [x_center], "y": [float(y_at_x0)],
+                            "type": "scatter", "mode": "markers",
                             "name": f"x₀ = {x_center}",
                             "marker": {"color": "#e74c3c", "size": 12, "symbol": "x"}
                         })
                     except:
                         pass
-                    
                     plot_data = {
                         "is_3d": False,
                         "x": x_plot.tolist(),
@@ -2565,28 +2444,32 @@ def calculate():
                         "multi_trace": True,
                         "show_legend": True
                     }
-                    
-                    steps_didattici.append(
-                        f"\\text{{Sviluppo centrato in }} x_0 = {x_center}"
-                    )
+                    steps_didattici.append(f"\\text{{Sviluppo centrato in }} x_0 = {x_center}")
                     steps_didattici.append(
                         f"\\text{{Confronto con ordini: }} "
                         + ", ".join(str(n) for n in sorted(taylor_orders.keys()))
                     )
-                    
                 except Exception as e:
                     print(f"Errore grafico Taylor: {e}")
                     traceback.print_exc()
-            
             except Exception as e:
                 traceback.print_exc()
-                result_latex = "\\text{Errore nello sviluppo di Taylor: " + str(e) + "}"
-        
+                report = ErrorReporter.classify(e, context={'action': 'taylor'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+
         else:
-            result_latex = f"\\text{{Azione sconosciuta: {action}}}"
-        
+            report = ErrorReporter.from_message(
+                f"Azione sconosciuta: {action}",
+                context={'action': action}
+            )
+            result_latex = f"\\text{{{report.reason}}}"
+            response_extras['error_hint'] = report.hint
+            response_extras['error_suggestion'] = report.suggestion
+
         _save_history(action, expr_raw, result_latex)
-        
+
         response_payload = {
             'success': True,
             'result': result_latex,
@@ -2594,67 +2477,61 @@ def calculate():
             'plot_data': plot_data,
             'complex_mode': complex_mode
         }
-        # Aggiungi periodic / method / intervals_text / ode_* / pde_* / system_* se presenti
         if response_extras:
             response_payload.update(response_extras)
-        
+
         return jsonify(response_payload)
-        
+
     except Exception as e:
         traceback.print_exc()
-        return jsonify({
-            'success': False,
-            'error': str(e),
-            'traceback': traceback.format_exc()
-        })
+        report = ErrorReporter.classify(
+            e,
+            context={'action': action, 'expression': expr_raw},
+            include_traceback=(os.environ.get('FLASK_DEBUG', 'false').lower() == 'true'),
+        )
+        return jsonify(report.to_dict())
 
 
 # =============================================================================
 # ROUTE JOB ASINCRONI PER PDE 2D
 # =============================================================================
 
-@app.route('/api/pde2d/start', methods=['POST'])           # ← AGGIUNTO
+@app.route('/api/pde2d/start', methods=['POST'])
 @login_required
 def pde2d_start():
-    """Avvia un job PDE 2D asincrono. Ritorna job_id per il polling."""
     try:
         params = request.get_json(force=True)
-        
         if not params:
-            return jsonify({'success': False, 'error': 'Parametri mancanti'}), 400
-        
+            report = ErrorReporter.from_message("Parametri mancanti", context={'action': 'pde2d_start'})
+            return jsonify(report.to_dict()), 400
         pde_type = params.get('pde2d_type', 'heat')
         allowed_types = ['heat', 'wave', 'laplace', 'poisson', 'reaction_diffusion']
         if pde_type not in allowed_types:
-            return jsonify({
-                'success': False,
-                'error': f'Tipo PDE non valido: {pde_type}. Consentiti: {allowed_types}'
-            }), 400
-        
+            report = ErrorReporter.from_message(
+                f'Tipo PDE non valido: {pde_type}. Consentiti: {allowed_types}',
+                context={'action': 'pde2d_start'}
+            )
+            return jsonify(report.to_dict()), 400
         job_id = create_job(_solve_pde_2d_wolfram_blocking, params)
-        
         print(f"[pde2d] job {job_id} avviato (user={current_user.username}, tipo={pde_type})")
-        
         return jsonify({
             'success': True,
             'job_id': job_id,
             'message': 'Job avviato'
         }), 202
-    
     except Exception as e:
         traceback.print_exc()
-        return jsonify({'success': False, 'error': str(e)}), 500
+        report = ErrorReporter.classify(e, context={'action': 'pde2d_start'})
+        return jsonify(report.to_dict()), 500
 
 
-@app.route('/api/pde2d/status/<job_id>', methods=['GET'])   # ← AGGIUNTO
+@app.route('/api/pde2d/status/<job_id>', methods=['GET'])
 @login_required
 def pde2d_status(job_id):
-    """Ritorna lo stato di un job PDE 2D."""
     job = get_job(job_id)
-    
     if job is None:
-        return jsonify({'success': False, 'error': 'Job non trovato'}), 404
-    
+        report = ErrorReporter.from_message('Job non trovato', context={'action': 'pde2d_status'})
+        return jsonify(report.to_dict()), 404
     response = {
         'success': True,
         'job_id': job['id'],
@@ -2662,29 +2539,21 @@ def pde2d_status(job_id):
         'progress': job['progress'],
         'message': job['message'],
     }
-    
     if job['status'] == 'done':
         response['result'] = job['result']
         if job['started_at'] and job['finished_at']:
             response['elapsed'] = round(job['finished_at'] - job['started_at'], 2)
-    
     elif job['status'] == 'error':
         response['error'] = job['error']
-    
     elif job['status'] == 'running':
         if job['started_at']:
             response['elapsed'] = round(time.time() - job['started_at'], 2)
-    
     return jsonify(response)
 
 
-@app.route('/api/pde2d/cancel/<job_id>', methods=['POST'])  # ← AGGIUNTO
+@app.route('/api/pde2d/cancel/<job_id>', methods=['POST'])
 @login_required
 def pde2d_cancel(job_id):
-    """
-    Marca un job come cancellato. Il thread Python continua a girare
-    fino alla fine (non è interrompibile), ma il frontend smette di pollare.
-    """
     from jobs import _jobs, _lock
     with _lock:
         if job_id in _jobs:
@@ -2692,7 +2561,8 @@ def pde2d_cancel(job_id):
                 _jobs[job_id]['status'] = 'cancelled'
                 _jobs[job_id]['message'] = 'Cancellato dall\'utente'
             return jsonify({'success': True})
-    return jsonify({'success': False, 'error': 'Job non trovato'}), 404
+    report = ErrorReporter.from_message('Job non trovato', context={'action': 'pde2d_cancel'})
+    return jsonify(report.to_dict()), 404
 
 
 # =============================================================================
@@ -2700,16 +2570,15 @@ def pde2d_cancel(job_id):
 # =============================================================================
 @app.route('/service-worker.js')
 def service_worker():
-    """Serve il service worker dalla root per permettere scope '/'."""
     from flask import send_from_directory
     return send_from_directory('static', 'service-worker.js', mimetype='application/javascript')
 
 
 @app.route('/manifest.json')
 def manifest():
-    """Serve il manifest PWA dalla root."""
     from flask import send_from_directory
     return send_from_directory('static', 'manifest.json', mimetype='application/manifest+json')
+
 
 @app.route('/api/functions', methods=['GET'])
 @login_required
@@ -2724,25 +2593,17 @@ def get_functions():
         'special': ['gamma', 'zeta', 'polygamma', 'factorial', 'lambertw'],
         'constants': ['pi', 'e', 'i'],
         'matrix': ['det', 'inverse', 'rank', 'trace', 'eigenvalues', 'solve'],
-        'systems': ['linear', 'nonlinear', 'symbolic', 'parametric'],
+        'systems': ['linear', 'nonlinear', 'symbolic', 'parametric', 'differential'],
         'ode_numeric': ['first_order', 'second_order', 'system'],
         'ode_symbolic': [
             'linear_first_order', 'separable', 'homogeneous_first_order',
             'bernoulli', 'second_order_constant_coeff', 'cauchy_euler',
             'with_initial_conditions'
         ],
-        'pde_symbolic': [
-            'separable', 'first_order_linear', 'laplace', 'wave', 'heat'
-        ],
-        'pde_symbolic_wolfram': [
-            'DSolve', 'with_initial_conditions', 'with_boundary_conditions'
-        ],
-        'pde_numeric': [
-            'heat_1d', 'wave_1d', 'transport_1d', 'laplace_2d', 'heat_2d'
-        ],
-        'pde_2d_wolfram': [
-            'heat_2d', 'wave_2d', 'laplace_2d', 'poisson_2d', 'reaction_diffusion_2d'
-        ],
+        'pde_symbolic': ['separable', 'first_order_linear', 'laplace', 'wave', 'heat'],
+        'pde_symbolic_wolfram': ['DSolve', 'with_initial_conditions', 'with_boundary_conditions'],
+        'pde_numeric': ['heat_1d', 'wave_1d', 'transport_1d', 'laplace_2d', 'heat_2d'],
+        'pde_2d_wolfram': ['heat_2d', 'wave_2d', 'laplace_2d', 'poisson_2d', 'reaction_diffusion_2d'],
         'integration': ['immediate', 'substitution', 'by_parts', 'partial_fractions', 'sympy_fallback'],
         'fractals': ['mandelbrot', 'julia', 'burning_ship', 'tricorn', 'newton'],
         'equations': [
@@ -2756,15 +2617,13 @@ def get_functions():
         'conics': ['circle', 'ellipse', 'hyperbola', 'parabola', 'general'],
         'plots_3d': ['surface', 'parametric_surface', 'parametric_curve'],
         'trig_integration': [
-            'sin_power', 'cos_power', 'sin_cos_product', 
+            'sin_power', 'cos_power', 'sin_cos_product',
             'tan_power', 'sec_power',
             'sinh_power', 'cosh_power', 'sinh_cosh_product',
             'tanh_power', 'sech_power'
         ],
-        # ← AGGIUNTO
-        'pde_2d_wolfram_async': [
-            'job_based', 'polling', 'cancel'
-        ]
+        'pde_2d_wolfram_async': ['job_based', 'polling', 'cancel'],
+        'error_handling': ['reason', 'hint', 'suggestion', 'category', 'severity'],
     }
     return jsonify(functions_list)
 
@@ -2772,7 +2631,6 @@ def get_functions():
 @app.route('/api/wolfram/status', methods=['GET'])
 @login_required
 def wolfram_status_route():
-    """Restituisce lo stato della sessione Wolfram Engine."""
     return jsonify(get_wolfram_status())
 
 
@@ -2783,14 +2641,16 @@ def wolfram_status_route():
 @app.errorhandler(401)
 def unauthorized(e):
     if request.path.startswith('/api/'):
-        return jsonify({'success': False, 'error': 'Autenticazione richiesta'}), 401
+        report = ErrorReporter.from_message('Autenticazione richiesta', context={'action': 'auth'})
+        return jsonify(report.to_dict()), 401
     return redirect(url_for('auth.login', next=request.path))
 
 
 @app.errorhandler(404)
 def not_found(e):
     if request.path.startswith('/api/'):
-        return jsonify({'success': False, 'error': 'Endpoint non trovato'}), 404
+        report = ErrorReporter.from_message('Endpoint non trovato', context={'action': 'route'})
+        return jsonify(report.to_dict()), 404
     return redirect(url_for('index'))
 
 
@@ -2798,26 +2658,33 @@ def not_found(e):
 def internal_error(e):
     db.session.rollback()
     if request.path.startswith('/api/') or request.path == '/calculate':
-        return jsonify({'success': False, 'error': 'Errore interno del server'}), 500
+        report = ErrorReporter.from_message('Errore interno del server', context={'action': 'internal'})
+        return jsonify(report.to_dict()), 500
     return redirect(url_for('index'))
 
 
 @app.errorhandler(Exception)
 def handle_exception(e):
-    """Cattura TUTTE le eccezioni non gestite e restituisce JSON per /calculate."""
+    """Cattura TUTTE le eccezioni non gestite e restituisce JSON user-friendly."""
     from werkzeug.exceptions import HTTPException
-    
+
     if isinstance(e, HTTPException):
         return e
-    
+
     traceback.print_exc()
-    
+
     if request.path == '/calculate' or request.path.startswith('/api/'):
-        return jsonify({
-            'success': False,
-            'error': f'{type(e).__name__}: {str(e)}'
-        }), 500
-    
+        context = {
+            'path': request.path,
+            'method': request.method,
+        }
+        report = ErrorReporter.classify(
+            e,
+            context=context,
+            include_traceback=(os.environ.get('FLASK_DEBUG', 'false').lower() == 'true'),
+        )
+        return jsonify(report.to_dict()), 500
+
     return redirect(url_for('index'))
 
 
@@ -2839,7 +2706,6 @@ else:
     print("[app]   - wolframscript -code \"1+1\"")
     print("[app]   - pip install wolframclient")
 
-# Registra cleanup allo shutdown
 atexit.register(close_wolfram_session)
 
 
@@ -2858,20 +2724,21 @@ if __name__ == '__main__':
     print("  CAS: derivative, integrate_symbolic, integrate_definite, simplify, limit, taylor, evaluate")
     print("  Equazioni: solve_equation (polinomiali 1-18 + razionali + irrazionali")
     print("             + valore assoluto + esponenziali + logaritmiche + trigonometriche + iperboliche)")
-    print("  Sistemi: solve_equation_system (lineari, non lineari, simbolici, parametrici)")
+    print("  Sistemi: solve_equation_system (lineari, non lineari, simbolici, differenziali)")
     print("  Disequazioni: solve_inequality, analyze_inequality (con supporto periodico)")
     print("  ODE numeriche: ode_first_order, ode_second_order")
     print("  ODE simboliche: solve_ode_symbolic")
     print("  PDE simboliche (SymPy): solve_pde_symbolic")
     print("  PDE simboliche (Wolfram): solve_pde_wolfram")
     print("  PDE numeriche: solve_pde_numeric (heat_1d, wave_1d, transport_1d, laplace_2d, heat_2d)")
-    print("  PDE 2D (Wolfram NDSolve): /api/pde2d/start + /api/pde2d/status/<id> (ASINCRONO)")   # ← MODIFICATO
+    print("  PDE 2D (Wolfram NDSolve): /api/pde2d/start + /api/pde2d/status/<id> (ASINCRONO)")
     print("  Coniche: analyze_conic")
     print("  Grafici 3D: plot_3d_surface, plot_3d_parametric_surface, plot_3d_parametric_curve")
     print("  Trasformate: laplace, fourier, z_transform")
     print("  Matrici: matrix_det, matrix_inverse, matrix_rank, matrix_trace, matrix_eigen, matrix_solve")
     print("  Frattali: /fractal (2D), /fractal3d (3D)")
+    print("  Error handling: reason + hint + suggestion (Fase 6)")
     print("=" * 60)
-    
+
     debug_mode = os.environ.get('FLASK_DEBUG', 'false').lower() == 'true'
-    app.run(debug=debug_mode, port=5000, host='0.0.0.0')
+    app.run(debug=debug_mode, port=5000, host='0.0.0.0')    
