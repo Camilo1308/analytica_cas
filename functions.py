@@ -872,14 +872,17 @@ class Acoth(Expr):
 # =============================================================================
 
 class Exp(Expr):
-    def __init__(self, arg): 
+    def __init__(self, arg):
         self.arg = arg
-    
     def __eq__(self, other):
         return isinstance(other, Exp) and self.arg == other.arg
-    
-    def evaluate(self, subs): 
-        return math.exp(self.arg.evaluate(subs))
+    def evaluate(self, subs):
+        import math
+        arg = self.arg.evaluate(subs)
+        try:
+            return math.e ** arg
+        except OverflowError:
+            return float('inf')
     
     def simplify(self):
         arg = self.arg.simplify()
@@ -890,7 +893,7 @@ class Exp(Expr):
         
         # e^1 = e
         if isinstance(arg, Constant) and abs(arg.value - 1) < 1e-10:
-            return E
+            return Euler
         
         return Exp(arg)
     

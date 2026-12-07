@@ -149,36 +149,129 @@ class Constant(Expr):
                 return f"\\frac{{{frac.numerator}}}{{{frac.denominator}}}"
         return str(int(val)) if val == int(val) else str(round(val, 4))
 
-
 class Variable(Expr):
+    """
+    Variabile simbolica, es. x, y, t.
+    Confronto e hash per nome, così due Variable('x') costruite
+    separatamente sono la stessa chiave in un dizionario.
+    """
+
     def __init__(self, name):
         self.name = name
-    
+
+    # ------------------------------------------------------------------
+    # Uguaglianza e hash (coerenti tra loro)
+    # ------------------------------------------------------------------
+
     def __eq__(self, other):
         return isinstance(other, Variable) and self.name == other.name
-    
-    def diff(self, var):
-        return Constant(1) if self.name == var else Constant(0)
-    
-    def diff_with_steps(self, var):
-        if self.name == var:
-            return Constant(1), ["Derivata della variabile rispetto a se stessa: \\frac{d}{d" + var + "}" + var + " = 1"]
-        return Constant(0), ["La variabile " + self.name + " è trattata come costante rispetto a " + var + ", quindi la derivata è 0"]
-    
-    def integrate(self, var):
-        if self.name == var:
-            return Mul(Constant(0.5), Pow(self, Constant(2)))
-        return Mul(self, Variable(var))
-    
-    def evaluate(self, subs): 
-        return subs.get(self.name, 0)
-    
-    def simplify(self): 
-        return self
-    
-    def to_latex(self): 
+
+    def __hash__(self):
+        return hash(('Variable', self.name))
+
+    def __repr__(self):
+        return f"Variable('{self.name}')"
+
+    def __str__(self):
         return self.name
 
+    # ------------------------------------------------------------------
+    # Valutazione
+    # ------------------------------------------------------------------
+
+    def evaluate(self, subs):
+        """
+        Cerca la variabile in `subs`. Prova prima per oggetto (se hashable),
+        poi per nome (stringa). Solleva KeyError se non trovata.
+        """
+        try:
+            if self in subs:
+                return subs[self]
+        except TypeError:
+            pass
+        if self.name in subs:
+            return subs[self.name]
+        raise KeyError(
+            f"Variabile '{self.name}' non definita nell'ambiente {list(subs.keys())}"
+        )
+
+    # ------------------------------------------------------------------
+    # Derivazione
+    # ------------------------------------------------------------------
+
+    def diff(self, var):
+        """
+        d/dx x = 1, d/dx y = 0 (con x != y).
+        Accetta sia Variable che stringa come `var`.
+        """
+        var_name = getattr(var, 'name', var)
+        if self.name == var_name:
+            return Constant(1)
+        return Constant(0)
+
+    def diff_with_steps(self, var):
+        """
+        Restituisce (risultato, lista_di_passi).
+        Passo descrittivo coerente con Add/Mul/Div.
+        """
+        var_name = getattr(var, 'name', var)
+        result = self.diff(var)
+        if self.name == var_name:
+            step = f"Derivata della variabile: \\frac{{d}}{{d{var_name}}}({var_name}) = 1"
+        else:
+            step = f"Derivata di una costante rispetto a {var_name}: 0"
+        return result, [step]
+
+    # ------------------------------------------------------------------
+    # Semplificazione
+    # ------------------------------------------------------------------
+
+    def simplify(self):
+        """Una variabile è già semplificata."""
+        return self
+
+    # ------------------------------------------------------------------
+    # Sostituzione (per limiti all'infinito e altre trasformazioni)
+    # ------------------------------------------------------------------
+
+    def subs(self, mapping):
+        """
+        Sostituisce `self` con il valore in `mapping`, se presente.
+        `mapping` può essere {Variable: Expr} oppure {'x': Expr}.
+        """
+        # prova per oggetto
+        try:
+            if self in mapping:
+                return mapping[self]
+        except TypeError:
+            pass
+        # prova per nome
+        if self.name in mapping:
+            return mapping[self.name]
+        # nessuna sostituzione: restituisci se stessa
+        return self
+
+    # ------------------------------------------------------------------
+    # Integrazione
+    # ------------------------------------------------------------------
+
+    def integrate(self, var):
+        """
+        ∫ x dx = x²/2 ; ∫ y dx = y·x (rispetto a var).
+        """
+        var_name = getattr(var, 'name', var)
+        if self.name == var_name:
+            # ∫ x dx = x²/2
+            return Div(Pow(self, Constant(2)), Constant(2))
+        # ∫ y dx = y · x
+        return Mul(self, Variable(var_name))
+
+    # ------------------------------------------------------------------
+    # LaTeX
+    # ------------------------------------------------------------------
+
+    def to_latex(self):
+        return self.name
 
 class Add(Expr):
     def __init__(self, left, right): 
@@ -249,7 +342,6 @@ class Add(Expr):
         
         # Usa \; per forzare spazi visibili attorno al +
         return f"{left_latex} \\; + \\; {right_latex}"
-
 
 class Mul(Expr):
     def __init__(self, left, right): 
@@ -351,7 +443,6 @@ class Mul(Expr):
         # Due espressioni non costanti: usa \cdot con spazi
         return f"{left_latex} \\, \\cdot \\, {right_latex}"
 
-
 class Div(Expr):
     def __init__(self, left, right): 
         self.left, self.right = left, right
@@ -391,7 +482,6 @@ class Div(Expr):
     
     def to_latex(self): 
         return f"\\frac{{{self.left.to_latex()}}}{{{self.right.to_latex()}}}"
-
 
 class Pow(Expr):
     def __init__(self, base, exp): 
@@ -508,7 +598,6 @@ class Pow(Expr):
         
         return f"{base_latex}^{{{exp_latex}}}"
 
-
 class Sub(Expr):
     def __init__(self, left, right): 
         self.left, self.right = left, right
@@ -554,7 +643,6 @@ class Sub(Expr):
         
         return f"{left_latex} \\; - \\; {right_latex}"
 
-
 class Abs(Expr):
     def __init__(self, argument): 
         self.argument = argument
@@ -586,7 +674,6 @@ class Abs(Expr):
     
     def to_latex(self): 
         return f"\\left|{self.argument.to_latex()}\\right|"
-
 
 class Ln(Expr):
     """Logaritmo naturale (base e)"""
@@ -639,10 +726,8 @@ class Ln(Expr):
     def to_latex(self):
         return f"\\ln({self.argument.to_latex()})"
 
-
 # Alias per compatibilità con functions.py
 Log = Ln
-
 
 # Classe Exp per l'esponenziale (riferimento circolare risolto)
 class Exp(Expr):
@@ -679,16 +764,10 @@ class Exp(Expr):
     def to_latex(self):
         return f"e^{{{self.argument.to_latex()}}}"
 
-
 # Costanti globali
 Pi = Constant(cmath.pi, "\\pi")
 Euler = Constant(cmath.e, "e")
 E = Euler  # Alias
-
-# Import per Exp (deve essere dopo la definizione di Exp)
-from functions import Exp as _Exp
-# Nota: questo è un placeholder - assicurati che functions.py definisca Exp
-
 
 # Helper per creare espressioni rapidamente
 def X():

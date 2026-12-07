@@ -13,6 +13,7 @@ import atexit
 import sympy as sp
 from jobs import create_job, get_job, start_cleanup_thread
 import time
+import json
 
 # Imposta limite ricorsione più alto ma sicuro
 sys.setrecursionlimit(2000)
@@ -109,6 +110,34 @@ from error_reporter import ErrorReporter, classify_exception, ErrorReport
 integrator = Integrator()
 
 app = Flask(__name__)
+# ─── Fix serializzazione NaN/Infinity ───
+app.config['JSON_SORT_KEYS'] = False
+
+@app.after_request
+def _sanitize_json(response):
+    """Sostituisce NaN/Infinity con null prima di inviare al client."""
+    if response.mimetype == 'application/json':
+        try:
+            # Ricodifica il body rimuovendo NaN/Infinity
+            data = response.get_json(silent=True)
+            if data is not None:
+                def _clean(obj):
+                    if isinstance(obj, float):
+                        if obj != obj or obj in (float('inf'), float('-inf')):
+                            return None
+                        return obj
+                    if isinstance(obj, dict):
+                        return {k: _clean(v) for k, v in obj.items()}
+                    if isinstance(obj, list):
+                        return [_clean(v) for v in obj]
+                    return obj
+                
+                cleaned = _clean(data)
+                response.set_data(json.dumps(cleaned, ensure_ascii=False))
+                response.headers['Content-Type'] = 'application/json; charset=utf-8'
+        except Exception:
+            pass
+    return response
 start_cleanup_thread()
 app.config['JSON_AS_ASCII'] = False
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-secret-key-change-in-production')
@@ -159,6 +188,105 @@ def _format_latex_number(x, precision=6):
         return str(int(round(x)))
     return f"{x:.{precision}g}"
 
+def preprocess_geogebra_notation(expr_str):
+    # Converte ^ in ** per Python
+    expr_str = expr_str.replace('^', '**')
+    
+    # Gestisce funzioni elevate a potenza tipo sin(x)^2 -> (sin(x))**2
+    pattern = r'(sin|cos|tan|sec|csc|cot|sinh|cosh|tanh|ln)\*\*(\d+)\s*\(([^)]+)\)'
+    def replace_func_pow(match):
+        func = match.group(1)
+        power = match.group(2)
+        arg = match.group(3)
+        return f'({func}({arg}))**{power}'
+    expr_str = re.sub(pattern, replace_func_pow, expr_str)
+    
+    # Gestisce funzioni elevate a potenza senza parentesi tipo sin^2(x) -> (sin(x))**2
+    pattern2 = r'(sin|cos|tan|sec|csc|cot|sinh|cosh|tanh|ln)\*\*(\d+)\s+([a-zA-Z])'
+    def replace_func_pow2(match):
+        func = match.group(1)
+        power = match.group(2)
+        arg = match.group(3)
+        return f'({func}({arg}))**{power}'
+    expr_str = re.sub(pattern2, replace_func_pow2, expr_str)
+    
+    return expr_str
+
+def parse_expression(expr_str, complex_mode=False):
+    print(f"DEBUG PARSER - Input: {expr_str}")
+    
+       # 1. Preprocessing standard (^ → **)
+    expr_str = preprocess_geogebra_notation(expr_str)
+    
+    # 2. Gestisci esplicitamente e^x → exp(x) DOPO il preprocessing
+    # (così 'e**x' diventa 'exp(x)' e non 'expx')
+    # Cattura e**(...) o e**termine
+    expr_str = re.sub(r'(?<![a-zA-Z0-9_])e\*\*\(([^()]*(?:\([^()]*\)[^()]*)*)\)', 
+                      lambda m: f'exp({m.group(1)})', expr_str)
+    expr_str = re.sub(r'(?<![a-zA-Z0-9_])e\*\*([a-zA-Z_][a-zA-Z0-9_]*|\d+(?:\.\d+)?)', 
+                      lambda m: f'exp({m.group(1)})', expr_str)
+    expr_str = re.sub(r'(?<![a-zA-Z0-9_])e\*\*-([a-zA-Z_][a-zA-Z0-9_]*|\d+(?:\.\d+)?)', 
+                      lambda m: f'exp(-{m.group(1)})', expr_str)
+    
+    clean_expr = expr_str.replace(' ', '')
+    clean_expr = re.sub(r'cbrt\(([^)]+)\)', r'Pow(\1, 1/3)', clean_expr)
+    clean_expr = re.sub(r'root\(([^,]+),\s*([^)]+)\)', r'Pow(\1, 1/\2)', clean_expr)
+
+    if complex_mode:
+        clean_expr = re.sub(r'(\d+(?:\.\d+)?)i', r'\1*1j', clean_expr)
+        clean_expr = re.sub(r'(?<![a-zA-Z0-9])i(?![a-zA-Z])', '1j', clean_expr)
+        
+    print(f"DEBUG PARSER - Espressione finale: {clean_expr}")
+    
+    context = {
+        'x': Variable('x'), 'y': Variable('y'), 'z': Variable('z'),
+        '1j': complex(0, 1),
+        're': lambda z: Constant(z.real if hasattr(z, 'real') else z),
+        'im': lambda z: Constant(z.imag if hasattr(z, 'imag') else 0),
+        'conj': lambda z: Constant(z.conjugate() if hasattr(z, 'conjugate') else z),
+        'arg': lambda z: Constant(cmath.phase(z) if hasattr(z, 'real') else 0),
+        'abs': Abs,
+        'sin': Sin, 'cos': Cos, 'tan': Tan,
+        'sec': Sec, 'csc': Csc, 'cot': Cot,
+        'asin': Asin, 'acos': Acos, 'atan': Atan,
+        'asec': Asec, 'acsc': Acsc, 'acot': Acot,
+        'sinh': Sinh, 'cosh': Cosh, 'tanh': Tanh,
+        'sech': Sech, 'csch': Csch, 'coth': Coth,
+        'asinh': Asinh, 'acosh': Acosh, 'atanh': Atanh,
+        'asech': Asech, 'acsch': Acsch, 'acoth': Acoth,
+        'exp': Exp, 'ln': Ln, 'log': Log,
+        'Exp': Exp,  # Aggiunto per sicurezza
+        'sqrt': Sqrt, 'root': Root,
+        'polygamma': Polygamma, 'gamma': Gamma, 'zeta': Zeta,
+        'factorial': Factorial, 'lambertw': LambertW,
+        'floor': Floor, 'ceil': Ceil, 'round': Round,
+        'erf': Erf, 'erfc': Erfc, 'erfi': Erfi,
+        'fresnels': FresnelS, 'fresnelc': FresnelC,
+        'ei': Ei, 'si': Si, 'ci': Ci, 'li': Li,
+        'sinc': Sinc,
+        'beta': lambda a, b: Beta(a, b), 'loggamma': LogGamma,
+        'sin_pow': sin_pow, 'cos_pow': cos_pow, 'tan_pow': tan_pow,
+        'sec_pow': sec_pow, 'csc_pow': csc_pow, 'cot_pow': cot_pow,
+        'asin_pow': asin_pow, 'acos_pow': acos_pow, 'atan_pow': atan_pow,
+        'sinh_pow': sinh_pow, 'cosh_pow': cosh_pow, 'tanh_pow': tanh_pow,
+        'Pow': Pow, 'Add': Add, 'Mul': Mul, 'Div': Div, 'Sub': Sub,
+        'pi': Pi, 
+        'e': Euler, 
+        'E': Euler,
+        'GeoExpr': GeoExpr
+    }
+    
+    try:
+        result = eval(clean_expr, {"__builtins__": {}}, context)
+        print(f"DEBUG PARSER - Risultato: {result}")
+        if isinstance(result, (int, float)):
+            return Constant(result)
+        if isinstance(result, complex):
+            return Constant(result)
+        return result
+    except Exception as e:
+        print(f"DEBUG PARSER - ERRORE: {e}")
+        raise ValueError(f"Errore sintassi: {str(e)}")
 
 def parse_complex_number(s):
     s = s.strip().replace(' ', '')
@@ -197,89 +325,6 @@ def parse_complex_number(s):
         return complex(float(s))
     except:
         return None
-
-
-def preprocess_geogebra_notation(expr_str):
-    expr_str = expr_str.replace('^', '**')
-    pattern = r'(sin|cos|tan|sec|csc|cot|sinh|cosh|tanh|ln)\*\*(\d+)\s*\(([^)]+)\)'
-
-    def replace_func_pow(match):
-        func = match.group(1)
-        power = match.group(2)
-        arg = match.group(3)
-        return f'({func}({arg}))**{power}'
-
-    expr_str = re.sub(pattern, replace_func_pow, expr_str)
-
-    pattern2 = r'(sin|cos|tan|sec|csc|cot|sinh|cosh|tanh|ln)\*\*(\d+)\s+([a-zA-Z])'
-
-    def replace_func_pow2(match):
-        func = match.group(1)
-        power = match.group(2)
-        arg = match.group(3)
-        return f'({func}({arg}))**{power}'
-
-    expr_str = re.sub(pattern2, replace_func_pow2, expr_str)
-    return expr_str
-
-
-def parse_expression(expr_str, complex_mode=False):
-    print(f"DEBUG PARSER - Input: {expr_str}")
-    expr_str = preprocess_geogebra_notation(expr_str)
-    print(f"DEBUG PARSER - Dopo preprocessing: {expr_str}")
-    clean_expr = expr_str.replace(' ', '')
-    clean_expr = re.sub(r'cbrt\(([^)]+)\)', r'Pow(\1, 1/3)', clean_expr)
-    clean_expr = re.sub(r'root\(([^,]+),\s*([^)]+)\)', r'Pow(\1, 1/\2)', clean_expr)
-    if complex_mode:
-        clean_expr = re.sub(r'(\d+(?:\.\d+)?)i', r'\1*1j', clean_expr)
-        clean_expr = re.sub(r'(?<![a-zA-Z0-9])i(?![a-zA-Z])', '1j', clean_expr)
-    print(f"DEBUG PARSER - Espressione finale: {clean_expr}")
-    context = {
-        'x': Variable('x'), 'y': Variable('y'), 'z': Variable('z'),
-        '1j': complex(0, 1),
-        're': lambda z: Constant(z.real if hasattr(z, 'real') else z),
-        'im': lambda z: Constant(z.imag if hasattr(z, 'imag') else 0),
-        'conj': lambda z: Constant(z.conjugate() if hasattr(z, 'conjugate') else z),
-        'arg': lambda z: Constant(cmath.phase(z) if hasattr(z, 'real') else 0),
-        'abs': Abs,
-        'sin': Sin, 'cos': Cos, 'tan': Tan,
-        'sec': Sec, 'csc': Csc, 'cot': Cot,
-        'asin': Asin, 'acos': Acos, 'atan': Atan,
-        'asec': Asec, 'acsc': Acsc, 'acot': Acot,
-        'sinh': Sinh, 'cosh': Cosh, 'tanh': Tanh,
-        'sech': Sech, 'csch': Csch, 'coth': Coth,
-        'asinh': Asinh, 'acosh': Acosh, 'atanh': Atanh,
-        'asech': Asech, 'acsch': Acsch, 'acoth': Acoth,
-        'exp': Exp, 'ln': Ln, 'log': Log,
-        'sqrt': Sqrt, 'root': Root,
-        'polygamma': Polygamma, 'gamma': Gamma, 'zeta': Zeta,
-        'factorial': Factorial, 'lambertw': LambertW,
-        'floor': Floor, 'ceil': Ceil, 'round': Round,
-        'erf': Erf, 'erfc': Erfc, 'erfi': Erfi,
-        'fresnels': FresnelS, 'fresnelc': FresnelC,
-        'ei': Ei, 'si': Si, 'ci': Ci, 'li': Li,
-        'sinc': Sinc,
-        'beta': lambda a, b: Beta(a, b), 'loggamma': LogGamma,
-        'sin_pow': sin_pow, 'cos_pow': cos_pow, 'tan_pow': tan_pow,
-        'sec_pow': sec_pow, 'csc_pow': csc_pow, 'cot_pow': cot_pow,
-        'asin_pow': asin_pow, 'acos_pow': acos_pow, 'atan_pow': atan_pow,
-        'sinh_pow': sinh_pow, 'cosh_pow': cosh_pow, 'tanh_pow': tanh_pow,
-        'Pow': Pow, 'Add': Add, 'Mul': Mul, 'Div': Div, 'Sub': Sub,
-        'pi': Pi, 'e': Euler, 'E': Euler,
-        'GeoExpr': GeoExpr
-    }
-    try:
-        result = eval(clean_expr, {"__builtins__": {}}, context)
-        print(f"DEBUG PARSER - Risultato: {result}")
-        if isinstance(result, (int, float)):
-            return Constant(result)
-        if isinstance(result, complex):
-            return Constant(result)
-        return result
-    except Exception as e:
-        print(f"DEBUG PARSER - ERRORE: {e}")
-        raise ValueError(f"Errore sintassi: {str(e)}")
-
 
 def format_complex_result(val):
     if isinstance(val, complex):
@@ -616,13 +661,52 @@ def calculate():
     print(f"RICHIESTA: action={action}, expr={expr_raw}, a={a}, b={b}, user={current_user.username}")
     print(f"{'='*60}")
 
+        # --- parsing x0 ---
     x0_raw = data.get('x0', 0)
+
+    def _parse_numeric_input(val):
+        """Parsa x0 come numero, inf, -inf, pi, e, oppure espressione tipo 'pi/2'."""
+        if val is None or val == '':
+            return 0.0
+        if isinstance(val, (int, float)):
+            return float(val)
+        if not isinstance(val, str):
+            return 0.0
+
+        s = val.strip().lower()
+
+        # valori speciali
+        if s in ('inf', '+inf', 'oo', 'infinity', '+infinity'):
+            return math.inf
+        if s in ('-inf', '-oo', '-infinity'):
+            return -math.inf
+        if s == 'pi':
+            return math.pi
+        if s == 'e':
+            return math.e
+
+        # prova come numero
+        try:
+            return float(s)
+        except ValueError:
+            pass
+
+        # prova come espressione con sympy (es. 'pi/2', '2*pi', 'e^2')
+        try:
+            import sympy as sp
+            expr = sp.sympify(s, locals={'pi': sp.pi, 'e': sp.E})
+            if expr.is_number:
+                return float(expr.evalf())
+        except Exception:
+            pass
+
+        return 0.0  # fallback
+
+    x0_val = _parse_numeric_input(x0_raw)
     if complex_mode and isinstance(x0_raw, str) and 'i' in x0_raw:
         x0_val = parse_complex_number(x0_raw)
         if x0_val is None:
             x0_val = 0
-    else:
-        x0_val = float(x0_raw) if x0_raw else 0
 
     response_extras = {}
 
@@ -885,7 +969,140 @@ def calculate():
 
                         if result.get('plot_data'):
                             plot_data = result['plot_data']
-
+                        else:
+                            # ─── Genera grafico per sistemi algebrici ───
+                            try:
+                                import numpy as _np
+                                
+                                if len(variables_list) >= 2 and result.get('solutions'):
+                                    var_x = variables_list[0]
+                                    var_y = variables_list[1]
+                                    x_sym = sp.Symbol(var_x, real=True)
+                                    y_sym = sp.Symbol(var_y, real=True)
+                                    
+                                    # Converti equazioni in f_i(x,y) = 0
+                                    exprs = []
+                                    for eq_str in equations_list:
+                                        try:
+                                            if '=' in eq_str:
+                                                left_str, right_str = eq_str.split('=', 1)
+                                                left = sp.sympify(left_str.strip(),
+                                                                  locals={var_x: x_sym, var_y: y_sym})
+                                                right = sp.sympify(right_str.strip(),
+                                                                   locals={var_x: x_sym, var_y: y_sym})
+                                                exprs.append(sp.simplify(left - right))
+                                            else:
+                                                exprs.append(sp.sympify(eq_str.strip(),
+                                                                        locals={var_x: x_sym, var_y: y_sym}))
+                                        except Exception as e_eq:
+                                            print(f"[system-plot] skip eq '{eq_str}': {e_eq}")
+                                    
+                                    if exprs:
+                                        # Estrai soluzioni reali
+                                        sols = result.get('solutions', [])
+                                        all_x, all_y = [], []
+                                        for sol in sols:
+                                            try:
+                                                if isinstance(sol, dict):
+                                                    xv = sol.get(var_x)
+                                                    yv = sol.get(var_y)
+                                                    if xv is not None and yv is not None:
+                                                        xv_c = complex(xv) if hasattr(xv, 'real') else float(xv)
+                                                        yv_c = complex(yv) if hasattr(yv, 'real') else float(yv)
+                                                        if abs(xv_c.imag) < 1e-9 and abs(yv_c.imag) < 1e-9:
+                                                            all_x.append(xv_c.real)
+                                                            all_y.append(yv_c.real)
+                                            except Exception:
+                                                pass
+                                        
+                                        # Range automatico
+                                        if all_x and all_y:
+                                            span_x = max(all_x) - min(all_x)
+                                            span_y = max(all_y) - min(all_y)
+                                            margin = max(2.0,
+                                                         span_x * 0.7 if span_x > 0 else 2,
+                                                         span_y * 0.7 if span_y > 0 else 2)
+                                            x_min = min(all_x) - margin
+                                            x_max = max(all_x) + margin
+                                            y_min = min(all_y) - margin
+                                            y_max = max(all_y) + margin
+                                        else:
+                                            x_min = a if a != -10 else -10
+                                            x_max = b if b != 10 else 10
+                                            y_min, y_max = x_min, x_max
+                                        
+                                        # Griglia
+                                        n_points = 300
+                                        xs = _np.linspace(x_min, x_max, n_points)
+                                        ys = _np.linspace(y_min, y_max, n_points)
+                                        X, Y = _np.meshgrid(xs, ys)
+                                        
+                                        traces = []
+                                        colors = ['#3498db', '#e74c3c', '#27ae60', '#f39c12', '#9b59b6']
+                                        
+                                        for idx, expr in enumerate(exprs):
+                                            try:
+                                                f_num = sp.lambdify((x_sym, y_sym), expr, modules=['numpy'])
+                                                try:
+                                                    Z = f_num(X, Y)
+                                                    Z = _np.asarray(Z, dtype=float)
+                                                except Exception:
+                                                    Z = _np.zeros_like(X)
+                                                    for i in range(n_points):
+                                                        for j in range(n_points):
+                                                            try:
+                                                                val = complex(expr.subs({x_sym: xs[j], y_sym: ys[i]}))
+                                                                Z[i, j] = val.real if abs(val.imag) < 1e-6 else _np.nan
+                                                            except Exception:
+                                                                Z[i, j] = _np.nan
+                                                
+                                                traces.append({
+                                                    "x": xs.tolist(),
+                                                    "y": ys.tolist(),
+                                                    "z": Z.tolist(),
+                                                    "type": "contour",
+                                                    "contours": {
+                                                        "showlines": True,
+                                                        "showlabels": False,
+                                                        "coloring": "none",
+                                                        "start": 0, "end": 0, "size": 1
+                                                    },
+                                                    "line": {"color": colors[idx % len(colors)], "width": 3},
+                                                    "name": f"Eq {idx+1}: {sp.latex(expr)} = 0",
+                                                    "showscale": False,
+                                                    "hoverinfo": "skip"
+                                                })
+                                            except Exception as e_c:
+                                                print(f"[system-plot] contour eq {idx+1}: {e_c}")
+                                        
+                                        # Punti soluzione
+                                        if all_x and all_y:
+                                            traces.append({
+                                                "x": all_x, "y": all_y,
+                                                "type": "scatter", "mode": "markers+text",
+                                                "name": "Soluzioni",
+                                                "marker": {
+                                                    "color": "#e74c3c", "size": 14,
+                                                    "symbol": "circle",
+                                                    "line": {"color": "white", "width": 2}
+                                                },
+                                                "text": [f"({x:.3g}, {y:.3g})" for x, y in zip(all_x, all_y)],
+                                                "textposition": "top center",
+                                                "textfont": {"color": "#e74c3c", "size": 11}
+                                            })
+                                        
+                                        plot_data = {
+                                            "is_3d": False,
+                                            "multi_trace": True,
+                                            "traces": traces,
+                                            "title": f"Sistema: {'; '.join(equations_list)}",
+                                            "show_legend": True,
+                                            "equal_aspect": True
+                                        }
+                                        print(f"[system-plot] OK: {len(traces)} tracce, {len(all_x)} soluzioni")
+                            except Exception as e_plot_sys:
+                                print(f"[system-plot] errore: {e_plot_sys}")
+                                traceback.print_exc()
             except Exception as e_sys:
                 traceback.print_exc()
                 report = ErrorReporter.classify(e_sys, context={'action': 'solve_equation_system'})
@@ -1351,18 +1568,188 @@ def calculate():
                 response_extras['error_hint'] = report.hint
                 response_extras['error_suggestion'] = report.suggestion
 
+    
         # =====================================================================
         # LIMITI
         # =====================================================================
         elif action == 'limit':
             try:
                 expr_obj = parse_expression(expr_raw, complex_mode)
-                limit_res = calculate_limit(expr_obj, var_target, x0_val)
-                if isinstance(limit_res, (int, float)):
-                    res_str = str(limit_res)
+                side = (data.get('limit_side') or 'both').strip().lower()
+                if side not in ('both', 'left', 'right'):
+                    side = 'both'
+
+                limit_res = calculate_limit(expr_obj, var_target, x0_val, side=side)
+                # gestione stringhe speciali: "inf", "-inf", "pi", "e"
+                if isinstance(x0_raw, str):
+                    s = x0_raw.strip().lower()
+                    if s in ('inf', '+inf', 'oo', 'infinity', '+infinity'):
+                        x0_val = math.inf
+                    elif s in ('-inf', '-oo', '-infinity'):
+                        x0_val = -math.inf
+                    elif s == 'pi':
+                        x0_val = math.pi
+                    elif s == 'e':
+                        x0_val = math.e
+                    else:
+                        try:
+                            x0_val = float(s)
+                        except ValueError:
+                            raise ValueError(f"Punto non valido: {x0_raw}")
                 else:
-                    res_str = "\\text{" + str(limit_res) + "}"
-                result_latex = "\\lim_{" + var_target + " \\to " + str(x0_val) + "} " + expr_obj.to_latex() + " = " + res_str
+                    x0_val = float(x0_raw) if x0_raw not in (None, '') else 0.0
+
+                # --- lato ---
+                side = data.get('limit_side', 'both').strip().lower()
+                if side not in ('both', 'left', 'right'):
+                    side = 'both'
+
+                # --- calcolo ---
+                limit_res = calculate_limit(expr_obj, var_target, x0_val, side=side)
+
+                # --- formattazione LaTeX ---
+                # notazione del limite
+                side_suffix = ''
+                if side == 'left':
+                    side_suffix = '^-'
+                elif side == 'right':
+                    side_suffix = '^+'
+
+                # punto in LaTeX
+                if math.isinf(x0_val):
+                    point_latex = r'+\infty' if x0_val > 0 else r'-\infty'
+                elif x0_val == math.pi:
+                    point_latex = r'\pi'
+                elif x0_val == math.e:
+                    point_latex = 'e'
+                else:
+                    point_latex = f"{x0_val:g}"
+
+                # valore del limite
+                if isinstance(limit_res, (int, float)):
+                    # numero
+                    if abs(limit_res - round(limit_res)) < 1e-9:
+                        res_latex = str(int(round(limit_res)))
+                    else:
+                        res_latex = f"{limit_res:.6g}"
+                    result_latex = (
+                        f"\\lim_{{{var_target} \\to {point_latex}{side_suffix}}} "
+                        f"{expr_obj.to_latex()} = {res_latex}"
+                    )
+                else:
+                    # stringa simbolica
+                    str_res = str(limit_res)
+                    if str_res == '∞':
+                        result_latex = (
+                            f"\\lim_{{{var_target} \\to {point_latex}{side_suffix}}} "
+                            f"{expr_obj.to_latex()} = +\\infty"
+                        )
+                    elif str_res == '-∞':
+                        result_latex = (
+                            f"\\lim_{{{var_target} \\to {point_latex}{side_suffix}}} "
+                            f"{expr_obj.to_latex()} = -\\infty"
+                        )
+                    elif 'Indefinito' in str_res:
+                        result_latex = (
+                            f"\\lim_{{{var_target} \\to {point_latex}}} "
+                            f"{expr_obj.to_latex()} = \\text{{Non esiste (asintoto verticale)}}"
+                        )
+                    elif 'Non esistente' in str_res:
+                        result_latex = (
+                            f"\\lim_{{{var_target} \\to {point_latex}}} "
+                            f"{expr_obj.to_latex()} = \\text{{Non esiste}}"
+                        )
+                    elif 'Errore' in str_res:
+                        result_latex = (
+                            f"\\lim_{{{var_target} \\to {point_latex}}} "
+                            f"{expr_obj.to_latex()} = \\text{{Errore nel calcolo}}"
+                        )
+                    else:
+                        result_latex = (
+                            f"\\lim_{{{var_target} \\to {point_latex}{side_suffix}}} "
+                            f"{expr_obj.to_latex()} = \\text{{{str_res}}}"
+                        )
+
+                # steps didattici
+                steps_didattici = [
+                    f"\\text{{Limite per }} {var_target} \\to {point_latex}"
+                    + (f" \\text{{ dal lato {'sinistro' if side == 'left' else 'destro'}}}"
+                       if side != 'both' else ""),
+                    f"\\text{{Espressione: }} {expr_obj.to_latex()}",
+                ]
+                if isinstance(limit_res, (int, float)):
+                    steps_didattici.append(
+                        f"\\text{{Risultato numerico: }} {limit_res:.10g}"
+                    )
+                else:
+                    steps_didattici.append(
+                        f"\\text{{Risultato simbolico: }} {str(limit_res)}"
+                    )
+
+                # opzionalmente: grafico intorno a x0 (se finito)
+                try:
+                    if math.isfinite(x0_val):
+                        # range adattivo intorno a x0
+                        span = max(2.0, abs(x0_val) * 0.5 if x0_val != 0 else 2.0)
+                        x_plot = np.linspace(x0_val - span, x0_val + span, 600)
+                        y_plot = []
+                        for xv in x_plot:
+                            try:
+                                v = expr_obj.evaluate({'x': float(xv)})
+                                if isinstance(v, complex):
+                                    v = v.real
+                                if np.isfinite(v) and abs(v) < 1e8:
+                                    y_plot.append(float(v))
+                                else:
+                                    y_plot.append(None)
+                            except Exception:
+                                y_plot.append(None)
+
+                        traces = [{
+                            "x": x_plot.tolist(),
+                            "y": y_plot,
+                            "type": "scatter",
+                            "mode": "lines",
+                            "name": f"f({var_target})",
+                            "line": {"color": "#3498db", "width": 2.5}
+                        }]
+
+                        # linea verticale x = x0
+                        traces.append({
+                            "x": [x0_val, x0_val],
+                            "y": [-1e6, 1e6],
+                            "type": "scatter",
+                            "mode": "lines",
+                            "name": f"x = {x0_val:g}",
+                            "line": {"color": "#94a3b8", "width": 1, "dash": "dash"}
+                        })
+
+                        # punto del limite (se finito)
+                        if isinstance(limit_res, (int, float)) and np.isfinite(limit_res):
+                            traces.append({
+                                "x": [x0_val],
+                                "y": [limit_res],
+                                "type": "scatter",
+                                "mode": "markers+text",
+                                "name": "Limite",
+                                "marker": {"color": "#e74c3c", "size": 12, "symbol": "circle"},
+                                "text": [f"({x0_val:g}, {limit_res:g})"],
+                                "textposition": "top center"
+                            })
+
+                        plot_data = {
+                            "is_3d": False,
+                            "x": x_plot.tolist(),
+                            "y_orig": y_plot,
+                            "title": f"$\\lim_{{{var_target} \\to {point_latex}}} {expr_obj.to_latex()}$",
+                            "traces": traces,
+                            "multi_trace": True,
+                            "show_legend": True,
+                            "equal_aspect": False
+                        }
+                except Exception as e_plot:
+                    print(f"[limit] errore plot: {e_plot}")
+
             except Exception as e:
                 traceback.print_exc()
                 report = ErrorReporter.classify(e, context={'action': 'limit'})
@@ -1413,12 +1800,77 @@ def calculate():
                 if complex_mode and isinstance(x_val, str) and 'i' in x_val:
                     x_val = parse_complex_number(x_val)
                 if not isinstance(x_val, complex):
-                    x_val = float(x_val) if x_val else 0
+                    x_val = _parse_numeric_input(x_val)
+                
                 result_num = expr_obj.evaluate({'x': x_val})
+                
                 if isinstance(result_num, complex):
                     result_latex = "f(" + format_complex_result(x_val) + ") = " + format_complex_result(result_num)
                 else:
                     result_latex = "f(" + str(x_val) + ") = " + f"{result_num:.6f}"
+                
+                # ── GRAFICO ──
+                try:
+                    # Range automatico attorno a x_val
+                    span = max(4.0, abs(x_val) * 2.0 if x_val != 0 else 4.0)
+                    x_min = x_val - span
+                    x_max = x_val + span
+                    
+                    # Se ci sono range personalizzati, usali
+                    if a is not None and b is not None and a != -10 and b != 10:
+                        x_min, x_max = a, b
+                    
+                    x_plot = np.linspace(x_min, x_max, 400)
+                    y_plot = []
+                    for xv in x_plot:
+                        try:
+                            v = expr_obj.evaluate({'x': float(xv)})
+                            if isinstance(v, complex):
+                                v = v.real
+                            if np.isfinite(v) and abs(v) < 1e6:
+                                y_plot.append(float(v))
+                            else:
+                                y_plot.append(None)
+                        except Exception:
+                            y_plot.append(None)
+                    
+                    traces = [{
+                        "x": x_plot.tolist(),
+                        "y": y_plot,
+                        "type": "scatter",
+                        "mode": "lines",
+                        "name": f"f({var_target})",
+                        "line": {"color": "#3498db", "width": 2.5}
+                    }]
+                    
+                    # Punto di valutazione
+                    y_val = result_num.real if isinstance(result_num, complex) else result_num
+                    if np.isfinite(y_val):
+                        traces.append({
+                            "x": [x_val],
+                            "y": [y_val],
+                            "type": "scatter",
+                            "mode": "markers+text",
+                            "name": f"f({x_val:g})",
+                            "marker": {"color": "#e74c3c", "size": 12, "symbol": "circle"},
+                            "text": [f"({x_val:g}, {y_val:.4g})"],
+                            "textposition": "top center"
+                        })
+                    
+                    plot_data = {
+                        "is_3d": False,
+                        "x": x_plot.tolist(),
+                        "y_orig": y_plot,
+                        "title": f"$f({var_target}) = {expr_obj.to_latex()}$",
+                        "traces": traces,
+                        "multi_trace": True,
+                        "show_legend": True,
+                        "equal_aspect": data.get('equal_aspect', False)
+                    }
+                except Exception as e_plot:
+                    print(f"[evaluate] errore plot: {e_plot}")
+                    plot_data = {"is_3d": False}
+                    
             except Exception as e:
                 traceback.print_exc()
                 report = ErrorReporter.classify(e, context={'action': 'evaluate'})
@@ -1540,7 +1992,8 @@ def calculate():
                                 "title": f"$f({var_name}) = {sp.latex(f_expr)}$",
                                 "traces": traces,
                                 "multi_trace": True,
-                                "show_legend": True
+                                "show_legend": True,
+                                "equal_aspect": True
                             }
                         except Exception as e_plot:
                             print(f"Errore plot equazione: {e_plot}")
@@ -1620,7 +2073,8 @@ def calculate():
                             "title": f"$P(x) = {eq_str}$",
                             "traces": traces,
                             "multi_trace": True,
-                            "show_legend": True
+                            "show_legend": True,
+                            "equal_aspect": True
                         }
                     except Exception as e_plot:
                         print(f"Errore plot equazione: {e_plot}")
@@ -1730,7 +2184,8 @@ def calculate():
                             "title": f"$f({ineq_var}) = {sp.latex(f_expr)}$",
                             "traces": traces,
                             "multi_trace": True,
-                            "show_legend": True
+                            "show_legend": True,
+                            "equal_aspect": True
                         }
                     except Exception as e_plot:
                         print(f"Errore plot disequazione: {e_plot}")
@@ -1843,7 +2298,8 @@ def calculate():
                             "title": f"$f({ineq_var}) = {f_latex}$",
                             "traces": traces,
                             "multi_trace": True,
-                            "show_legend": True
+                            "show_legend": True,
+                            "equal_aspect": False
                         }
                     except Exception as e_plot:
                         print(f"Errore plot analisi disequazione: {e_plot}")
@@ -2329,7 +2785,8 @@ def calculate():
                             "title": f"$f({var_target}) = {sp.latex(f)}$",
                             "traces": traces,
                             "multi_trace": True,
-                            "show_legend": True
+                            "show_legend": True,
+                            "equal_aspect": True
                         }
                     except Exception as e_plot:
                         print(f"Errore plot analisi: {e_plot}")
@@ -2458,7 +2915,409 @@ def calculate():
                 result_latex = f"\\text{{{report.reason}}}"
                 response_extras['error_hint'] = report.hint
                 response_extras['error_suggestion'] = report.suggestion
-
+        # =====================================================================
+        # SISTEMI DI DISEQUAZIONI (2 VARIABILI)
+        # =====================================================================
+        elif action == 'solve_inequality_system':
+            try:
+                import numpy as _np
+                
+                lines = data.get('inequality_system', [])
+                if isinstance(lines, str):
+                    lines = [l.strip() for l in lines.split('\n') if l.strip()]
+                
+                if len(lines) < 2:
+                    report = ErrorReporter.from_message(
+                        "Servono almeno 2 disequazioni per un sistema",
+                        context={'action': 'solve_inequality_system'}
+                    )
+                    result_latex = f"\\text{{{report.reason}}}"
+                    response_extras['error_hint'] = report.hint
+                    response_extras['error_suggestion'] = report.suggestion
+                else:
+                    x_sym = sp.Symbol('x', real=True)
+                    y_sym = sp.Symbol('y', real=True)
+                    
+                    op_re = re.compile(r'^\s*(.+?)\s*(<=|>=|<|>|≤|≥)\s*(.+?)\s*$')
+                    
+                    parsed_ineqs = []
+                    for i, line in enumerate(lines, 1):
+                        m = op_re.match(line)
+                        if not m:
+                            raise ValueError(f"Riga {i} non valida: '{line}'. Usa: expr OP 0")
+                        lhs_str, op, rhs_str = m.groups()
+                        op = op.replace('≤', '<=').replace('≥', '>=')
+                        
+                        lhs = sp.sympify(lhs_str, locals={'x': x_sym, 'y': y_sym})
+                        rhs = sp.sympify(rhs_str, locals={'x': x_sym, 'y': y_sym})
+                        expr_diff = sp.simplify(lhs - rhs)
+                        
+                        parsed_ineqs.append({
+                            'lhs': lhs, 'op': op, 'rhs': rhs,
+                            'expr': expr_diff, 'raw': line
+                        })
+                    
+                    a_val = float(data.get('a', -10))
+                    b_val = float(data.get('b', 10))
+                    if a_val >= b_val:
+                        a_val, b_val = -10, 10
+                    
+                    n_points = 300
+                    xs = _np.linspace(a_val, b_val, n_points)
+                    ys = _np.linspace(a_val, b_val, n_points)
+                    X, Y = _np.meshgrid(xs, ys)
+                    
+                    mask_total = _np.ones_like(X, dtype=bool)
+                    traces = []
+                    colors = ['#3498db', '#e74c3c', '#27ae60', '#f39c12', '#9b59b6']
+                    
+                    for idx, ineq in enumerate(parsed_ineqs):
+                        expr = ineq['expr']
+                        op = ineq['op']
+                        
+                        try:
+                            f_num = sp.lambdify((x_sym, y_sym), expr, modules=['numpy'])
+                            Z = f_num(X, Y)
+                            Z = _np.asarray(Z, dtype=float)
+                        except Exception:
+                            Z = _np.zeros_like(X)
+                            for i in range(n_points):
+                                for j in range(n_points):
+                                    try:
+                                        val = complex(expr.subs({x_sym: xs[j], y_sym: ys[i]}))
+                                        Z[i, j] = val.real if abs(val.imag) < 1e-6 else _np.nan
+                                    except Exception:
+                                        Z[i, j] = _np.nan
+                        
+                        with _np.errstate(invalid='ignore'):
+                            if op == '<':
+                                m = Z < 0
+                            elif op == '<=':
+                                m = Z <= 0
+                            elif op == '>':
+                                m = Z > 0
+                            elif op == '>=':
+                                m = Z >= 0
+                            else:
+                                m = _np.zeros_like(Z, dtype=bool)
+                        m = _np.where(_np.isfinite(Z), m, False)
+                        mask_total &= m
+                        
+                        traces.append({
+                            "x": xs.tolist(),
+                            "y": ys.tolist(),
+                            "z": Z.tolist(),
+                            "type": "contour",
+                            "contours": {
+                                "showlines": True,
+                                "showlabels": False,
+                                "coloring": "none",
+                                "start": 0, "end": 0, "size": 1
+                            },
+                            "line": {"color": colors[idx % len(colors)], "width": 2.5},
+                            "name": f"Eq {idx+1}: {sp.latex(expr)} {op} 0",
+                            "showscale": False,
+                            "hoverinfo": "skip"
+                        })
+                    
+                    Z_solution = _np.where(mask_total, 1.0, _np.nan)
+                    traces.append({
+                        "x": xs.tolist(),
+                        "y": ys.tolist(),
+                        "z": Z_solution.tolist(),
+                        "type": "heatmap",
+                        "colorscale": [
+                            [0, 'rgba(34, 197, 94, 0.40)'],
+                            [1, 'rgba(34, 197, 94, 0.40)']
+                        ],
+                        "showscale": False,
+                        "name": "Soluzione",
+                        "hoverinfo": "skip",
+                        "opacity": 0.5
+                    })
+                    
+                    solution_pct = (mask_total.sum() / mask_total.size) * 100
+                    
+                    lines_latex = []
+                    for ineq in parsed_ineqs:
+                        op_latex = {'<': '<', '<=': '\\leq', '>': '>', '>=': '\\geq'}[ineq['op']]
+                        lines_latex.append(
+                            f"{sp.latex(ineq['lhs'])} {op_latex} {sp.latex(ineq['rhs'])}"
+                        )
+                    
+                    result_latex = "\\text{\\textbf{Sistema di disequazioni}}"
+                    result_latex += "\\\\[0.3em] \\begin{cases}"
+                    for i, l in enumerate(lines_latex):
+                        result_latex += f" {l}"
+                        if i < len(lines_latex) - 1:
+                            result_latex += " \\\\ "
+                    result_latex += " \\end{cases}"
+                    result_latex += f"\\\\[0.5em] \\text{{Intersezione delle regioni}}"
+                    result_latex += f"\\\\[0.3em] \\text{{Area soluzione: }} {solution_pct:.1f}\\% \\text{{ del range}}"
+                    
+                    if solution_pct < 0.1:
+                        result_latex += "\\\\[0.3em] \\text{(nessuna soluzione visibile nel range)}"
+                    
+                    plot_data = {
+                        "is_3d": False,
+                        "multi_trace": True,
+                        "traces": traces,
+                        "title": f"Sistema di {len(lines)} disequazioni",
+                        "show_legend": True,
+                        "equal_aspect": False
+                    }
+                    
+                    steps_didattici = [
+                        f"\\text{{Sistema di {len(lines)} disequazioni in 2 variabili}}",
+                        f"\\text{{Range: }} [{a_val}, {b_val}]",
+                        f"\\text{{Griglia: }} {n_points} \\times {n_points}",
+                        f"\\text{{Area soluzione: }} {solution_pct:.1f}\\%"
+                    ]
+                    response_extras = {
+                        'method': 'intersezione_regioni',
+                        'solution_percent': float(solution_pct)
+                    }
+            except Exception as e_ineqsys:
+                traceback.print_exc()
+                report = ErrorReporter.classify(e_ineqsys, context={'action': 'solve_inequality_system'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
+        # =====================================================================
+        # SISTEMI DI DISEQUAZIONI (1 VARIABILE)
+        # =====================================================================
+        elif action == 'solve_inequality_system_1d':
+            try:
+                import numpy as _np
+                
+                lines = data.get('inequality_system', [])
+                if isinstance(lines, str):
+                    lines = [l.strip() for l in lines.split('\n') if l.strip()]
+                
+                var_1d = data.get('ineq_var_1d', 'x').strip() or 'x'
+                
+                if len(lines) < 1:
+                    report = ErrorReporter.from_message(
+                        "Inserisci almeno una disequazione",
+                        context={'action': 'solve_inequality_system_1d'}
+                    )
+                    result_latex = f"\\text{{{report.reason}}}"
+                    response_extras['error_hint'] = report.hint
+                    response_extras['error_suggestion'] = report.suggestion
+                else:
+                    from inequality_solver import solve_inequality_from_string
+                    
+                    x_sym_1d = sp.Symbol(var_1d, real=True)
+                    
+                    # ─── 1. Risolvi ogni disequazione ───
+                    all_solutions = []  # lista di sympy Set
+                    detailed_results = []
+                    errors = []
+                    
+                    for line in lines:
+                        r = solve_inequality_from_string(line, var_1d)
+                        if not r.get('success'):
+                            errors.append(f"'{line}': {r.get('error', '?')}")
+                            continue
+                        
+                        # Ricostruisci il sympy Set dal solution_set
+                        try:
+                            sol_set = sp.sympify(r['solution_set'], locals={var_1d: x_sym_1d})
+                        except Exception:
+                            # Fallback: usa l'output testuale
+                            sol_set = None
+                        
+                        if sol_set is not None:
+                            all_solutions.append(sol_set)
+                            detailed_results.append({
+                                'line': line,
+                                'result': r,
+                                'set': sol_set
+                            })
+                    
+                    if errors:
+                        result_latex = "\\text{\\textbf{Errori nel sistema:}}"
+                        for err in errors:
+                            result_latex += f"\\\\[0.3em] \\text{{{err}}}"
+                    elif not all_solutions:
+                        result_latex = "\\text{Nessuna disequazione risolvibile}"
+                    else:
+                        # ─── 2. Intersezione dei set ───
+                        intersection_set = all_solutions[0]
+                        for s in all_solutions[1:]:
+                            try:
+                                intersection_set = sp.Intersection(intersection_set, s)
+                                # Semplifica per renderlo leggibile
+                                intersection_set = sp.simplify(intersection_set)
+                            except Exception as e_int:
+                                print(f"[ineq1d] errore intersezione: {e_int}")
+                        
+                        # ─── 3. Formatta il risultato ───
+                        try:
+                            # Usa il formatter del tuo inequality_solver
+                            from inequality_solver import _set_to_intervals_latex
+                            intervals_latex, intervals_text = _set_to_intervals_latex(
+                                intersection_set, x_sym_1d, sp
+                            )
+                        except Exception:
+                            intervals_latex = sp.latex(intersection_set)
+                            intervals_text = str(intersection_set)
+                        
+                        # ─── 4. Costruisci LaTeX ───
+                        result_latex = "\\text{\\textbf{Sistema di disequazioni (1 variabile)}}"
+                        result_latex += "\\\\[0.3em] \\begin{cases}"
+                        for i, d in enumerate(detailed_results):
+                            # Riusa l'output LaTeX originale che ha "f(x) op 0"
+                            line_latex = d['result'].get('expression', d['line'])
+                            # Prendi solo la parte sinistra dell'operatore
+                            op_match = re.search(r'[<>≤≥]', d['line'])
+                            if op_match:
+                                op = op_match.group(0)
+                                op_latex = {'<': '<', '<=': '\\leq', '>': '>', '>=': '\\geq',
+                                           '≤': '\\leq', '≥': '\\geq'}.get(op, op)
+                                result_latex += f" {line_latex} {op_latex} 0"
+                            else:
+                                result_latex += f" {line_latex}"
+                            if i < len(detailed_results) - 1:
+                                result_latex += " \\\\ "
+                        result_latex += " \\end{cases}"
+                        
+                        # Soluzione finale
+                        is_empty = intersection_set == sp.S.EmptySet
+                        if is_empty:
+                            result_latex += "\\\\[0.5em] \\boxed{\\text{Nessuna soluzione (insieme vuoto)}}"
+                        else:
+                            result_latex += f"\\\\[0.5em] \\boxed{{ {var_1d} \\in {intervals_latex} }}"
+                        
+                        # ─── 5. Grafico 1D ───
+                        a_val_1d = float(data.get('a', -10))
+                        b_val_1d = float(data.get('b', 10))
+                        if a_val_1d >= b_val_1d:
+                            a_val_1d, b_val_1d = -10, 10
+                        
+                        n_points = 600
+                        xs = _np.linspace(a_val_1d, b_val_1d, n_points)
+                        
+                        traces = []
+                        colors = ['#3498db', '#e74c3c', '#27ae60', '#f39c12', '#9b59b6']
+                        
+                        for idx, d in enumerate(detailed_results):
+                            try:
+                                # Estrai l'espressione (lato sinistro dell'operatore)
+                                line_str = d['line']
+                                # Trova il primo operatore
+                                op_pos = -1
+                                for op_candidate in ['<=', '>=', '<', '>', '≤', '≥']:
+                                    p = line_str.find(op_candidate)
+                                    if p > 0:
+                                        op_pos = p
+                                        break
+                                
+                                if op_pos > 0:
+                                    lhs_str = line_str[:op_pos].strip()
+                                else:
+                                    lhs_str = line_str.strip()
+                                
+                                expr_obj = sp.sympify(lhs_str, locals={var_1d: x_sym_1d})
+                                f_num = sp.lambdify(x_sym_1d, expr_obj, modules=['numpy'])
+                                Z = f_num(xs)
+                                Z = _np.asarray(Z, dtype=float)
+                                Z_list = [float(v) if _np.isfinite(v) else None for v in Z]
+                            except Exception:
+                                Z_list = [None] * len(xs)
+                            
+                            traces.append({
+                                "x": xs.tolist(),
+                                "y": Z_list,
+                                "type": "scatter",
+                                "mode": "lines",
+                                "name": f"Eq {idx+1}: {lhs_str}",
+                                "line": {"color": colors[idx % len(colors)], "width": 2.5}
+                            })
+                            
+                            traces.append({
+                                "x": xs.tolist(),
+                                "y": Z_list,
+                                "type": "scatter",
+                                "mode": "lines",
+                                "name": f"Eq {idx+1}",
+                                "line": {"color": colors[idx % len(colors)], "width": 2.5}
+                            })
+                        
+                        # Linea y = 0
+                        traces.append({
+                            "x": [a_val_1d, b_val_1d],
+                            "y": [0, 0],
+                            "type": "scatter",
+                            "mode": "lines",
+                            "name": "y = 0",
+                            "line": {"color": "#94a3b8", "width": 1, "dash": "dash"}
+                        })
+                        
+                        # ─── 6. Barre verdi per intervalli soluzione ───
+                        shapes = []
+                        if not is_empty:
+                            try:
+                                # Estrai intervalli dal set
+                                from sympy import Interval, Union, FiniteSet
+                                intervals_list = []
+                                if isinstance(intersection_set, Interval):
+                                    intervals_list = [(intersection_set.start, intersection_set.end)]
+                                elif isinstance(intersection_set, Union):
+                                    for arg in intersection_set.args:
+                                        if isinstance(arg, Interval):
+                                            intervals_list.append((arg.start, arg.end))
+                                
+                                for (a_iv, b_iv) in intervals_list:
+                                    # Clamp al range visibile
+                                    a_clamp = max(a_val_1d, float(a_iv) if a_iv != -sp.oo else a_val_1d)
+                                    b_clamp = min(b_val_1d, float(b_iv) if b_iv != sp.oo else b_val_1d)
+                                    
+                                    if a_clamp < b_clamp:
+                                        shapes.append({
+                                            "type": "rect",
+                                            "xref": "x", "yref": "paper",
+                                            "x0": a_clamp, "x1": b_clamp,
+                                            "y0": 0, "y1": 0.05,
+                                            "fillcolor": "rgba(34, 197, 94, 0.5)",
+                                            "line": {"width": 0},
+                                            "layer": "below"
+                                        })
+                            except Exception as e_shapes:
+                                print(f"[ineq1d] errore shapes: {e_shapes}")
+                        
+                        plot_data = {
+                            "is_3d": False,
+                            "multi_trace": True,
+                            "traces": traces,
+                            "title": f"Sistema di {len(detailed_results)} disequazioni (1 var)",
+                            "show_legend": True,
+                            "equal_aspect": False,
+                            "shapes": shapes
+                        }
+                        
+                        steps_didattici = [
+                            f"\\text{{Sistema di {len(detailed_results)} disequazioni in }} {var_1d}",
+                            f"\\text{{Metodo: intersezione degli insiemi soluzione}}"
+                        ]
+                        if not is_empty:
+                            steps_didattici.append(
+                                f"\\text{{Soluzione: }} {var_1d} \\in {intervals_latex}"
+                            )
+                        else:
+                            steps_didattici.append("\\text{Nessuna soluzione}")
+                        
+                        response_extras = {
+                            'method': 'intersezione_intervalli',
+                            'intervals_text': intervals_text,
+                            'empty': is_empty
+                        }
+            except Exception as e_1d:
+                traceback.print_exc()
+                report = ErrorReporter.classify(e_1d, context={'action': 'solve_inequality_system_1d'})
+                result_latex = f"\\text{{{report.reason}}}"
+                response_extras['error_hint'] = report.hint
+                response_extras['error_suggestion'] = report.suggestion
         else:
             report = ErrorReporter.from_message(
                 f"Azione sconosciuta: {action}",
@@ -2512,7 +3371,8 @@ def pde2d_start():
                 context={'action': 'pde2d_start'}
             )
             return jsonify(report.to_dict()), 400
-        job_id = create_job(_solve_pde_2d_wolfram_blocking, params)
+        # DOPO (ok)
+        job_id = create_job(_solve_pde_2d_wolfram_blocking, params, app=app)
         print(f"[pde2d] job {job_id} avviato (user={current_user.username}, tipo={pde_type})")
         return jsonify({
             'success': True,
