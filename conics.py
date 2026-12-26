@@ -17,9 +17,13 @@ Per ogni conica calcola:
 - Grafico con Plotly
 """
 
+import re
 import numpy as np
 import traceback
 import cmath
+import sympy as sp
+from sympy.parsing.sympy_parser import (parse_expr, standard_transformations,
+                                        implicit_multiplication_application, convert_xor)
 from typing import Dict, Any, List, Tuple, Optional
 
 
@@ -73,40 +77,7 @@ def parse_conic_equation(eq_str: str) -> Dict[str, float]:
         "x^2 - y^2 = 1"           → A=1, B=0, C=-1, D=0, E=0, F=-1
         "3x^2 + 2xy + 3y^2 - 4x - 4y + 1 = 0"
     """
-    sp = _try_import_sympy()
-    if sp is None:
-        raise ValueError("sympy non è installato")
-    
-    x, y = sp.symbols('x y', real=True)
-    
-    # Gestisci "=" separando i lati
-    if '=' in eq_str:
-        left, right = eq_str.split('=', 1)
-        expr = sp.sympify(left.strip(), locals={'x': x, 'y': y}) - \
-               sp.sympify(right.strip(), locals={'x': x, 'y': y})
-    else:
-        expr = sp.sympify(eq_str, locals={'x': x, 'y': y})
-    
-    # Espandi
-    expr = sp.expand(expr)
-    
-    # Estrai coefficienti
-    poly = sp.Poly(expr, x, y)
-    coeffs = poly.coeffs()
-    monoms = poly.monoms()
-    
-    A = B = C = D = E = F = 0.0
-    
-    for coef, (i, j) in zip(coeffs, monoms):
-        c = float(coef)
-        if i == 2 and j == 0: A = c
-        elif i == 1 and j == 1: B = c
-        elif i == 0 and j == 2: C = c
-        elif i == 1 and j == 0: D = c
-        elif i == 0 and j == 1: E = c
-        elif i == 0 and j == 0: F = c
-    
-    return {'A': A, 'B': B, 'C': C, 'D': D, 'E': E, 'F': F}
+    return dict(zip('ABCDEF', _coefficienti(eq_str)))
 
 
 # =============================================================================
@@ -506,6 +477,188 @@ def analyze_parabola(
 
 
 # =============================================================================
+# CONICHE RUOTATE (termine xy) E LETTURA SICURA DELL'EQUAZIONE
+# =============================================================================
+
+X, Y = sp.symbols('x y')
+EPS = 1e-9
+
+
+def _coefficienti(testo):
+    t = testo.strip().replace('²', '^2').replace('−', '-').replace('X', 'x').replace('Y', 'y')
+    # parse_expr usa eval: si accettano solo caratteri e nomi previsti
+    if len(t) > 200 or not re.fullmatch(r'(?:sqrt|pi|[0-9xy+\-*/^().=\s])+', t):
+        raise ValueError("Caratteri non ammessi nell'equazione")
+    # niente potenze a catena, esponenti tra parentesi o a due cifre (bloccherebbero il server)
+    pot = t.replace('**', '^')
+    if re.search(r'\^\s*(\(|\d{2,}|\d+\s*\^)', pot) or t.count('=') > 1:
+        raise ValueError('Equazione non valida')
+    sx, _, dx = t.partition('=')
+    tr = standard_transformations + (implicit_multiplication_application, convert_xor)
+    f = parse_expr(sx, transformations=tr) - parse_expr(dx or '0', transformations=tr)
+    p = sp.Poly(sp.expand(f), X, Y)
+    if p.total_degree() != 2:
+        raise ValueError("L'equazione deve essere di secondo grado in x e y")
+    return [float(p.coeff_monomial(m)) for m in (X**2, X*Y, Y**2, X, Y, 1)]
+
+
+def _n(v):
+    v = 0.0 if abs(v) < EPS else float(v)
+    return f'{v:.4g}'
+
+
+def _p(p):
+    return (0.0 if abs(p[0]) < EPS else float(p[0]), 0.0 if abs(p[1]) < EPS else float(p[1]))
+
+
+def _meno(var, v):
+    return var if abs(v) < EPS else f"({var} {'-' if v > 0 else '+'} {_n(abs(v))})"
+
+
+def _retta(punto, direzione):
+    """Equazione LaTeX della retta per 'punto' con vettore direzione dato."""
+    (px, py), (dx, dy) = punto, direzione
+    if abs(dx) < EPS:
+        return f'x = {_n(px)}'
+    m = dy / dx
+    q = py - m * px
+    if abs(m) < EPS:
+        return f'y = {_n(q)}'
+    return f"y = {_n(m)}x" + ('' if abs(q) < EPS else f" {'+' if q > 0 else '-'} {_n(abs(q))}")
+
+
+def _traccia(punti, nome, colore, **extra):
+    d = {'x': [None if np.isnan(v) else float(v) for v in punti[0]],
+         'y': [None if np.isnan(v) else float(v) for v in punti[1]],
+         'type': 'scatter', 'mode': 'lines', 'name': nome, 'line': {'color': colore, 'width': 2.5}}
+    d.update(extra)
+    return d
+
+
+def _marker(punti, nome, colore):
+    return {'x': [p[0] for p in punti], 'y': [p[1] for p in punti], 'type': 'scatter',
+            'mode': 'markers', 'name': nome, 'marker': {'symbol': 'x', 'size': 9, 'color': colore}}
+
+
+def _analizza_ruotata(testo):
+    try:
+        A, B, C, D, E, F = _coefficienti(testo)
+    except Exception as err:
+        return {'success': False, 'error': str(err)}
+
+    M = np.array([[A, B / 2], [B / 2, C]])
+    N = np.array([[A, B / 2, D / 2], [B / 2, C, E / 2], [D / 2, E / 2, F]])
+    scala = max(1.0, np.abs(N).max())
+    if abs(np.linalg.det(N)) < EPS * scala**3:
+        return {'success': False, 'error': 'Conica degenere (rette, punto o insieme vuoto)'}
+
+    delta = B * B - 4 * A * C
+    valori, vettori = np.linalg.eigh(M)
+    passi = [rf'A={_n(A)},\ B={_n(B)},\ C={_n(C)},\ D={_n(D)},\ E={_n(E)},\ F={_n(F)}',
+             rf'\Delta = B^2-4AC = {_n(delta)}']
+    ris = {'success': True}
+    tracce = []
+
+    if abs(delta) > EPS * scala**2:
+        centro = np.linalg.solve(2 * M, [-D, -E])
+        k = F + (D * centro[0] + E * centro[1]) / 2  # valore nel centro
+        passi.append(rf'C = ({_n(centro[0])},\ {_n(centro[1])})')
+        q = -k / valori  # forma u^2/q0 + v^2/q1 = 1
+        ris['center'] = _p(centro)
+
+        if delta < 0:
+            if q.min() <= 0:
+                return {'success': False, 'error': 'Nessun punto reale'}
+            i = int(np.argmax(q))
+            a, b = np.sqrt(q[i]), np.sqrt(q[1 - i])
+            u, v = vettori[:, i], vettori[:, 1 - i]
+            t = np.linspace(0, 2 * np.pi, 400)
+            curva = centro[:, None] + np.outer(u, a * np.cos(t)) + np.outer(v, b * np.sin(t))
+            tracce.append(_traccia(curva, 'Conica', '#f59e0b'))
+            if abs(a - b) < 1e-7 * a:
+                ris.update(type='circonferenza', radius=float(a),
+                           canonical=rf"{_meno('x', centro[0])}^2 + {_meno('y', centro[1])}^2 = {_n(a*a)}")
+                tracce.append(_marker([_p(centro)], 'Centro', '#111827'))
+            else:
+                c = np.sqrt(a * a - b * b)
+                fuochi = [_p(centro - c * u), _p(centro + c * u)]
+                ris.update(type='ellisse', a=float(a), b=float(b), eccentricity=float(c / a), foci=fuochi,
+                           canonical=rf'\frac{{u^2}}{{{_n(a*a)}}} + \frac{{v^2}}{{{_n(b*b)}}} = 1')
+                vertici = [_p(centro - a * u), _p(centro + a * u)]
+                ris.update(vertices=vertici, minor_vertices=[_p(centro - b * v), _p(centro + b * v)])
+                tracce += [_marker([_p(centro)], 'Centro', '#111827'), _marker(fuochi, 'Fuochi', '#dc2626'),
+                           _marker(vertici + ris['minor_vertices'], 'Vertici', '#16a34a')]
+                if abs(B) < EPS:
+                    den = (a * a, b * b) if abs(u[0]) > 0.5 else (b * b, a * a)
+                    ris['canonical'] = (rf"\frac{{{_meno('x', centro[0])}^2}}{{{_n(den[0])}}} + "
+                                        rf"\frac{{{_meno('y', centro[1])}^2}}{{{_n(den[1])}}} = 1")
+        else:
+            i = int(np.argmax(q))  # asse trasverso: q positivo
+            a, b = np.sqrt(q[i]), np.sqrt(-q[1 - i])
+            u, v = vettori[:, i], vettori[:, 1 - i]
+            c = np.sqrt(a * a + b * b)
+            fuochi = [_p(centro - c * u), _p(centro + c * u)]
+            t = np.linspace(-3, 3, 300)
+            for s in (1, -1):
+                curva = centro[:, None] + np.outer(u, s * a * np.cosh(t)) + np.outer(v, b * np.sinh(t))
+                tracce.append(_traccia(curva, 'Conica', '#f59e0b', showlegend=s == 1))
+            direzioni = [a * u + b * v, a * u - b * v]
+            for d in direzioni:
+                retta = centro[:, None] + np.outer(d, [-12, 12])
+                tracce.append(_traccia(retta, 'Asintoto', '#9ca3af', line={'color': '#9ca3af', 'dash': 'dash'}))
+            tracce += [_marker([_p(centro)], 'Centro', '#111827'), _marker(fuochi, 'Fuochi', '#dc2626')]
+            ris.update(type='iperbole', a=float(a), b=float(b), eccentricity=float(c / a), foci=fuochi,
+                       asymptotes=[_retta(centro, d) for d in direzioni],
+                       canonical=rf'\frac{{u^2}}{{{_n(a*a)}}} - \frac{{v^2}}{{{_n(b*b)}}} = 1')
+            vertici = [_p(centro - a * u), _p(centro + a * u)]
+            ris['vertices'] = vertici
+            tracce.append(_marker(vertici, 'Vertici', '#16a34a'))
+            if abs(B) < EPS:
+                nomi = ('x', 'y') if abs(u[0]) > 0.5 else ('y', 'x')
+                k0, k1 = (centro[0], centro[1]) if nomi[0] == 'x' else (centro[1], centro[0])
+                ris['canonical'] = (rf"\frac{{{_meno(nomi[0], k0)}^2}}{{{_n(a*a)}}} - "
+                                    rf"\frac{{{_meno(nomi[1], k1)}^2}}{{{_n(b*b)}}} = 1")
+    else:
+        i = int(np.argmax(np.abs(valori)))
+        lam, n, u = valori[i], vettori[:, i], vettori[:, 1 - i]  # u = direzione dell'asse
+        d_n, d_u = np.dot([D, E], n), np.dot([D, E], u)
+        s0 = -d_n / (2 * lam)
+        t0 = -(F - lam * s0**2) / d_u
+        vertice = s0 * n + t0 * u
+        p = -d_u / lam  # (s - s0)^2 = p (t - t0)
+        verso = u * np.sign(p)
+        fuoco = vertice + u * p / 4
+        base = vertice - u * p / 4  # punto della direttrice
+        h = 4 * abs(p) + 4
+        s = np.linspace(-h, h, 500)
+        curva = vertice[:, None] + np.outer(n, s) + np.outer(u, s**2 / p)
+        tracce.append(_traccia(curva, 'Conica', '#f59e0b'))
+        tracce.append(_traccia(base[:, None] + np.outer(n, [-h, h]), 'Direttrice', '#9ca3af',
+                               line={'color': '#9ca3af', 'dash': 'dash'}))
+        tracce += [_marker([_p(vertice)], 'Vertice', '#111827'), _marker([_p(fuoco)], 'Fuoco', '#dc2626')]
+        ris.update(type='parabola', vertex=_p(vertice), focus=_p(fuoco),
+                   directrix=_retta(base, n), axis=_retta(vertice, u),
+                   opening=rf'\text{{direzione }} ({_n(verso[0])},\ {_n(verso[1])})',
+                   canonical=rf'v^2 = {_n(abs(p))}\,u')
+
+        if abs(B) < EPS:
+            if abs(u[1]) > 0.5:  # asse verticale
+                ris['canonical'] = rf"{_meno('x', vertice[0])}^2 = {_n(p * u[1])}{_meno('y', vertice[1])}"
+                lato = 'alto' if verso[1] > 0 else 'basso'
+            else:
+                ris['canonical'] = rf"{_meno('y', vertice[1])}^2 = {_n(p * u[0])}{_meno('x', vertice[0])}"
+                lato = 'destra' if verso[0] > 0 else 'sinistra'
+            ris['opening'] = rf'\text{{{lato}}}'
+
+    ris['coefficients'] = dict(zip('ABCDEF', (A, B, C, D, E, F)))
+    ris['classification'] = {'type': ris['type'], 'subtype': ''}
+    passi.append(rf"\text{{Tipo: {ris['type']}}}")
+    ris['steps'] = passi
+    ris['plot_data'] = {'multi_trace': True, 'traces': tracce, 'title': f"Conica: {ris['type']}", 'show_legend': True}
+    return ris
+
+
+# =============================================================================
 # API PRINCIPALE
 # =============================================================================
 
@@ -522,6 +675,10 @@ def analyze_conic(eq_str: str) -> Dict[str, Any]:
     try:
         coeffs = parse_conic_equation(eq_str)
         A, B, C, D, E, F = coeffs['A'], coeffs['B'], coeffs['C'], coeffs['D'], coeffs['E'], coeffs['F']
+        
+        # Con il termine xy gli assi sono ruotati
+        if abs(B) > 1e-9:
+            return _analizza_ruotata(eq_str)
         
         # Classificazione
         classification = classify_conic(A, B, C, D, E, F)

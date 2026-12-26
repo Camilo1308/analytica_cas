@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Analytica CAS — GeoGebra Style</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" rel="stylesheet">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <style>
+    /* === TEMA CHIARO STILE GEOGEBRA (UNIFICATO) === */
+    :root {
+      --gg-primary: #3f51b5;
+      --gg-primary-hover: #303f9f;
+      --gg-bg: #f8f9fa;
+      --gg-surface: #ffffff;
+      --gg-border: #dce0e6;
+      --gg-text: #212529;
+      --gg-muted: #6c757d;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background-color: var(--gg-bg);
+      color: var(--gg-text);
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+
+    /* Topbar e Menu a Tendina stile GeoGebra */
+    .gg-menubar {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--gg-surface);
+      border-bottom: 1px solid var(--gg-border);
+      padding: 0 12px;
+      height: 46px;
+      flex-shrink: 0;
+    }
+
+    .gg-brand {
+      font-weight: 700;
+      color: var(--gg-primary);
+      margin-right: 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.98rem;
+      white-space: nowrap;
+    }
+
+    .gg-menu-btn {
+      border: none;
+      background: transparent;
+      color: var(--gg-text);
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .gg-menu-btn:hover,
+    .gg-menu-btn[aria-expanded="true"] {
+      background-color: #eef1f7;
+      color: var(--gg-primary);
+    }
+
+    .dropdown-menu.gg-dropdown {
+      border: 1px solid var(--gg-border);
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+      padding: 6px;
+      min-width: 225px;
+      font-size: 0.88rem;
+    }
+
+    .gg-dropdown .dropdown-item {
+      border-radius: 6px;
+      padding: 7px 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .gg-dropdown .dropdown-item i {
+      width: 16px;
+      text-align: center;
+      color: var(--gg-muted);
+    }
+
+    .gg-dropdown .dropdown-item:hover {
+      background-color: #eef1f7;
+      color: var(--gg-primary);
+    }
+
+    .gg-dropdown .dropdown-item:hover i {
+      color: var(--gg-primary);
+    }
+
+    /* Layout a due pannelli */
+    .workspace {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .algebra-panel {
+      width: 380px;
+      min-width: 300px;
+      max-width: 520px;
+      background: var(--gg-surface);
+      border-right: 1px solid var(--gg-border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .algebra-body {
+      padding: 12px;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .graphics-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: var(--gg-bg);
+    }
+
+    .graphics-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      background: var(--gg-surface);
+      border-bottom: 1px solid var(--gg-border);
+      flex-wrap: wrap;
+    }
+
+    #plot-container {
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+    }
+
+    .result-box {
+      background: #f4f6fb;
+      border: 1px solid var(--gg-border);
+      border-radius: 8px;
+      padding: 10px;
+      min-height: 54px;
+      font-size: 0.95rem;
+    }
+
+    /* Tastiera virtuale (unica definizione) */
+    .gg-kb-container {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #f1f3f6;
+      border-top: 1px solid var(--gg-border);
+      box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.12);
+      z-index: 1050;
+      padding: 8px 12px 12px;
+      display: none;
+    }
+
+    .gg-kb-container.open {
+      display: block;
+    }
+
+    .gg-kb-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .gg-kb-tabs {
+      display: flex;
+      gap: 6px;
+    }
+
+    .gg-kb-tab {
+      border: 1px solid transparent;
+      background: transparent;
+      padding: 4px 12px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--gg-muted);
+      cursor: pointer;
+    }
+
+    .gg-kb-tab.active {
+      background: var(--gg-surface);
+      color: var(--gg-primary);
+      border-color: var(--gg-border);
+    }
+
+    .gg-kb-grid {
+      display: none;
+      grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+      gap: 6px;
+    }
+
+    .gg-kb-grid.active {
+      display: grid;
+    }
+
+    .gg-kb-key {
+      background: var(--gg-surface);
+      border: 1px solid var(--gg-border);
+      border-radius: 6px;
+      padding: 8px 4px;
+      font-size: 0.95rem;
+      text-align: center;
+      cursor: pointer;
+      user-select: none;
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.06);
+    }
+
+    .gg-kb-key:hover {
+      background: #e9edf5;
+    }
+
+    .gg-kb-key:active {
+      transform: translateY(1px);
+    }
+
+    .gg-kb-key.action {
+      background: #e3e7f1;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Menu a tendina stile GeoGebra -->
+    <header class="gg-menubar">
+      <div class="gg-brand">
+        <i class="fa-solid fa-square-root-variable"></i>
+        <span>Analytica CAS</span>
+      </div>
+
+      <div class="dropdown">
+        <button class="gg-menu-btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+          <i class="fa-solid fa-bars me-1"></i> File
+        </button>
+        <ul class="dropdown-menu gg-dropdown">
+          <li><button class="dropdown-item" type="button" onclick="resetWorkspace()"><i class="fa-solid fa-file"></i> Nuovo</button></li>
+          <li><button class="dropdown-item" type="button" data-bs-toggle="modal" data-bs-target="#saveModal"><i class="fa-solid fa-floppy-disk"></i> Salva...</button></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><button class="dropdown-item" type="button" onclick="exportPlotPNG()"><i class="fa-solid fa-image"></i> Esporta grafico (PNG)</button></li>
+        </ul>
+      </div>
+
+      <div class="dropdown">
+        <button class="gg-menu-btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+          Modifica
+        </button>
+        <ul class="dropdown-menu gg-dropdown">
+          <li><button class="dropdown-item" type="button" onclick="clearActiveInput()"><i class="fa-solid fa-eraser"></i> Pulisci input</button></li>
+          <li><button class="dropdown-item" type="button" onclick="toggleKeyboard()"><i class="fa-solid fa-keyboard"></i> Tastiera virtuale</button></li>
+        </ul>
+      </div>
+
+      <div class="dropdown">
+        <button class="gg-menu-btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+          Visualizza
+        </button>
+        <ul class="dropdown-menu gg-dropdown">
+          <li><button class="dropdown-item" type="button" onclick="toggleView('grid')"><i class="fa-solid fa-border-all"></i> Mostra/Nascondi griglia</button></li>
+          <li><button class="dropdown-item" type="button" onclick="toggleView('axes')"><i class="fa-solid fa-up-down-left-right"></i> Mostra/Nascondi assi</button></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><button class="dropdown-item" type="button" onclick="resetZoom()"><i class="fa-solid fa-magnifying-glass"></i> Ripristina zoom</button></li>
+        </ul>
+      </div>
+
+      <div class="dropdown">
+        <button class="gg-menu-btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+          Aiuto
+        </button>
+        <ul class="dropdown-menu gg-dropdown">
+          <li><button class="dropdown-item" type="button" data-bs-toggle="modal" data-bs-target="#eqCheatsheetModal"><i class="fa-solid fa-book"></i> Sintassi e formule</button></li>
+        </ul>
+      </div>
+
+      <div class="ms-auto small text-muted pe-2">
+        {{ user.username if user is defined else 'Ospite' }}
+      </div>
+    </header>
+
+    <!-- Workspace -->
+    <main class="workspace">
+      <section class="algebra-panel">
+        <ul class="nav nav-tabs px-2 pt-2" role="tablist">
+          <li class="nav-item" role="presentation">
+            <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-cas" type="button">CAS</button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-limit" type="button">Limiti</button>
+          </li>
+        </ul>
+
+        <div class="tab-content algebra-body">
+          <!-- Tab CAS -->
+          <div class="tab-pane fade show active" id="tab-cas" role="tabpanel">
+            <div class="mb-2">
+              <label for="cas-expr" class="form-label small fw-semibold">Espressione</label>
+              <input id="cas-expr" type="text" class="form-control" value="sin(x)^2 + cos(x)">
+            </div>
+            <div class="row g-2 mb-2">
+              <div class="col-4">
+                <label for="cas-var" class="form-label small">Variabile</label>
+                <input id="cas-var" type="text" class="form-control form-control-sm" value="x">
+              </div>
+              <div class="col-4">
+                <label for="taylor-point" class="form-label small">Punto Taylor</label>
+                <input id="taylor-point" type="text" class="form-control form-control-sm" value="0">
+              </div>
+              <div class="col-4">
+                <label for="taylor-order" class="form-label small">Ordine</label>
+                <input id="taylor-order" type="number" class="form-control form-control-sm" value="4">
+              </div>
+            </div>
+            <div class="row g-2 mb-3">
+              <div class="col-6">
+                <label for="int-a" class="form-label small">Estremo inf. (opt)</label>
+                <input id="int-a" type="text" class="form-control form-control-sm" placeholder="a">
+              </div>
+              <div class="col-6">
+                <label for="int-b" class="form-label small">Estremo sup. (opt)</label>
+                <input id="int-b" type="text" class="form-control form-control-sm" placeholder="b">
+              </div>
+            </div>
+            <div class="d-flex flex-wrap gap-1 mb-3">
+              <button class="btn btn-sm btn-primary" onclick="calculate('simplify')">Semplifica</button>
+              <button class="btn btn-sm btn-outline-primary" onclick="calculate('derive')">Deriva</button>
+              <button class="btn btn-sm btn-outline-primary" onclick="calculate('integrate')">Integra</button>
+              <button class="btn btn-sm btn-outline-primary" onclick="calculate('taylor')">Taylor</button>
+            </div>
+          </div>
+
+          <!-- Tab Limiti -->
+          <div class="tab-pane fade" id="tab-limit" role="tabpanel">
+            <div class="mb-2">
+              <label for="lim-expr" class="form-label small fw-semibold">Funzione</label>
+              <input id="lim-expr" type="text" class="form-control" value="sin(x)/x">
+            </div>
+            <div class="row g-2 mb-3">
+              <div class="col-4">
+                <label for="lim-var" class="form-label small">Var</label>
+                <input id="lim-var" type="text" class="form-control form-control-sm" value="x">
+              </div>
+              <div class="col-4">
+                <label for="lim-point" class="form-label small">Punto</label>
+                <input id="lim-point" type="text" class="form-control form-control-sm" value="0">
+              </div>
+              <div class="col-4">
+                <label for="lim-dir" class="form-label small">Direzione</label>
+                <select id="lim-dir" class="form-select form-select-sm">
+                  <option value="">Bilatero</option>
+                  <option value="+">+</option>
+                  <option value="-">-</option>
+                </select>
+              </div>
+            </div>
+            <button class="btn btn-sm btn-primary mb-3" onclick="calculate('limit')">Calcola limite</button>
+          </div>
+
+          <div id="error-alert" class="alert alert-danger py-2 small d-none" role="alert"></div>
+          <div class="small text-muted mb-1">Risultato</div>
+          <div id="result-output" class="result-box">Pronto.</div>
+        </div>
+      </section>
+
+      <section class="graphics-panel">
+        <div class="graphics-toolbar">
+          <button class="btn btn-sm btn-outline-secondary" onclick="toggleView('grid')"><i class="fa-solid fa-border-all"></i> Griglia</button>
+          <button class="btn btn-sm btn-outline-secondary" onclick="toggleView('axes')"><i class="fa-solid fa-up-down-left-right"></i> Assi</button>
+          <button class="btn btn-sm btn-outline-secondary" onclick="resetZoom()"><i class="fa-solid fa-magnifying-glass"></i> Reset</button>
+          <button class="btn btn-sm btn-outline-primary ms-auto" onclick="toggleKeyboard()"><i class="fa-solid fa-keyboard"></i> Tastiera</button>
+        </div>
+        <div id="plot-container"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Tastiera virtuale -->
+  <div id="gg-keyboard" class="gg-kb-container" aria-label="Tastiera matematica virtuale">
+    <div class="gg-kb-header">
+      <div class="gg-kb-tabs">
+        <button class="gg-kb-tab active" data-tab="num" type="button">123</button>
+        <button class="gg-kb-tab" data-tab="fn" type="button">f(x)</button>
+        <button class="gg-kb-tab" data-tab="greek" type="button">αβγ</button>
+      </div>
+      <button type="button" class="btn-close" aria-label="Chiudi tastiera" onclick="toggleKeyboard()"></button>
+    </div>
+
+    <div class="gg-kb-grid active" data-tab="num">
+      <button class="gg-kb-key" data-val="x">x</button>
+      <button class="gg-kb-key" data-val="y">y</button>
+      <button class="gg-kb-key" data-val="^2">x²</button>
+      <button class="gg-kb-key" data-val="^">^</button>
+      <button class="gg-kb-key" data-val="sqrt(">√</button>
+      <button class="gg-kb-key" data-val="(">(</button>
+      <button class="gg-kb-key" data-val=")">)</button>
+      <button class="gg-kb-key" data-val="+">+</button>
+      <button class="gg-kb-key" data-val="-">−</button>
+      <button class="gg-kb-key" data-val="*">×</button>
+      <button class="gg-kb-key" data-val="/">÷</button>
+      <button class="gg-kb-key action" data-action="backspace">⌫</button>
+      <button class="gg-kb-key action" data-action="enter">Invio</button>
+    </div>
+
+    <div class="gg-kb-grid" data-tab="fn">
+      <button class="gg-kb-key" data-val="sin(">sin</button>
+      <button class="gg-kb-key" data-val="cos(">cos</button>
+      <button class="gg-kb-key" data-val="tan(">tan</button>
+      <button class="gg-kb-key" data-val="ln(">ln</button>
+      <button class="gg-kb-key" data-val="log10(">log</button>
+      <button class="gg-kb-key" data-val="exp(">eˣ</button>
+      <button class="gg-kb-key" data-val="abs(">|x|</button>
+    </div>
+
+    <div class="gg-kb-grid" data-tab="greek">
+      <button class="gg-kb-key" data-val="pi">π</button>
+      <button class="gg-kb-key" data-val="e">e</button>
+      <button class="gg-kb-key" data-val="alpha">α</button>
+      <button class="gg-kb-key" data-val="beta">β</button>
+      <button class="gg-kb-key" data-val="theta">θ</button>
+      <button class="gg-kb-key" data-val="oo">∞</button>
+    </div>
+  </div>
+
+  <!-- Modali -->
+  <div class="modal fade" id="saveModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">Salva sessione</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <label for="session-name" class="form-label">Nome file</label>
+          <input id="session-name" type="text" class="form-control" value="sessione_analytica.json">
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annulla</button>
+          <button type="button" class="btn btn-primary" onclick="saveSession()">Salva</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="eqCheatsheetModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">Sintassi e formule</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body small">
+          <ul class="mb-0">
+            <li>Potenze: <code>x^2</code>, radice: <code>sqrt(x)</code></li>
+            <li>Trigonometria: <code>sin(x)</code>, <code>cos(x)</code>, <code>tan(x)</code></li>
+            <li>Esponenziali e logaritmi: <code>exp(x)</code>, <code>ln(x)</code>, <code>log10(x)</code></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    let activeMathInput = null;
+    let showGrid = true;
+    let showAxes = true;
+
+    function showError(msg) {
+      const el = document.getElementById('error-alert');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('d-none');
+    }
+
+    function clearError() {
+      const el = document.getElementById('error-alert');
+      if (!el) return;
+      el.textContent = '';
+      el.classList.add('d-none');
+    }
+
+    function renderResult(text) {
+      const el = document.getElementById('result-output');
+      if (!el) return;
+      el.textContent = text;
+    }
+
+    async function sendPayload(payload, silent = false) {
+      clearError();
+      const response = await fetch('/api/calculate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const data = await response.json();
+      const output = data.latex || data.result || JSON.stringify(data);
+      renderResult(output);
+      if (data.plot && data.plot.x && data.plot.y) {
+        plotCurve(data.plot.x, data.plot.y, payload.expr || 'f(x)');
+      }
+      return data;
+    }
+
+    async function calculate(action, silent = false) {
+      let payload = { action };
+
+      if (action === 'limit') {
+        const expr = document.getElementById('lim-expr')?.value?.trim() || '';
+        const variable = document.getElementById('lim-var')?.value?.trim() || 'x';
+        const point = document.getElementById('lim-point')?.value?.trim() || '0';
+        const dir = document.getElementById('lim-dir')?.value || '';
+
+        if (!expr) {
+          if (!silent) showError('Inserisci una funzione per calcolare il limite.');
+          return;
+        }
+
+        payload = { ...payload, expr, var: variable, point, dir };
+      } else {
+        const exprInput = document.getElementById('cas-expr') || document.getElementById('expr');
+        const expr = exprInput?.value?.trim() || '';
+        const variable = document.getElementById('cas-var')?.value?.trim() || 'x';
+
+        if (!expr) {
+          if (!silent) showError("Inserisci un'espressione matematica.");
+          return;
+        }
+
+        payload = { ...payload, expr, var: variable };
+
+        if (action === 'taylor') {
+          payload.point = document.getElementById('taylor-point')?.value?.trim() || '0';
+          payload.order = parseInt(document.getElementById('taylor-order')?.value, 10) || 4;
+        }
+        if (action === 'integrate') {
+          const a = document.getElementById('int-a')?.value?.trim();
+          const b = document.getElementById('int-b')?.value?.trim();
+          if (a && b) {
+            payload.a = a;
+            payload.b = b;
+          }
+        }
+      }
+
+      try {
+        await sendPayload(payload, silent);
+      } catch (err) {
+        console.error('Errore in calculate():', err);
+        if (!silent) showError('Errore durante il calcolo. Riprova.');
+      }
+    }
+
+    function plotCurve(x, y, name = 'f(x)') {
+      Plotly.react('plot-container', [{ x, y, type: 'scatter', mode: 'lines', name }], {
+        margin: { t: 24, r: 20, b: 36, l: 44 },
+        xaxis: { showgrid: showGrid, zeroline: showAxes },
+        yaxis: { showgrid: showGrid, zeroline: showAxes }
+      }, { responsive: true });
+    }
+
+    function initDefaultPlot() {
+      const xs = [];
+      const ys = [];
+      for (let i = -200; i <= 200; i++) {
+        const x = i / 20;
+        xs.push(x);
+        ys.push(Math.sin(x) * Math.sin(x) + Math.cos(x));
+      }
+      plotCurve(xs, ys, 'sin(x)^2 + cos(x)');
+    }
+
+    function toggleView(mode) {
+      if (mode === 'grid') showGrid = !showGrid;
+      if (mode === 'axes') showAxes = !showAxes;
+      Plotly.relayout('plot-container', {
+        'xaxis.showgrid': showGrid,
+        'yaxis.showgrid': showGrid,
+        'xaxis.zeroline': showAxes,
+        'yaxis.zeroline': showAxes
+      });
+    }
+
+    function resetZoom() {
+      Plotly.relayout('plot-container', {
+        'xaxis.autorange': true,
+        'yaxis.autorange': true
+      });
+    }
+
+    function exportPlotPNG() {
+      Plotly.downloadImage('plot-container', { format: 'png', filename: 'analytica_grafico' });
+    }
+
+    function clearActiveInput() {
+      const input = activeMathInput || document.getElementById('cas-expr');
+      if (input) {
+        input.value = '';
+        input.focus();
+      }
+    }
+
+    function resetWorkspace() {
+      clearError();
+      const casExpr = document.getElementById('cas-expr');
+      if (casExpr) casExpr.value = '';
+      renderResult('Pronto.');
+      initDefaultPlot();
+    }
+
+    function saveSession() {
+      const name = document.getElementById('session-name')?.value?.trim() || 'sessione_analytica.json';
+      const data = {
+        expr: document.getElementById('cas-expr')?.value || '',
+        var: document.getElementById('cas-var')?.value || 'x',
+        result: document.getElementById('result-output')?.textContent || ''
+      };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    document.addEventListener('focusin', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') && e.target.type !== 'checkbox') {
+        activeMathInput = e.target;
+      }
+    });
+
+    function toggleKeyboard() {
+      const kb = document.getElementById('gg-keyboard');
+      if (kb) kb.classList.toggle('open');
+    }
+
+    function insertAtCursor(el, text) {
+      if (!el) return;
+      const start = el.selectionStart ?? el.value.length;
+      const end = el.selectionEnd ?? el.value.length;
+      el.value = el.value.slice(0, start) + text + el.value.slice(end);
+      const newPos = start + text.length;
+      el.setSelectionRange(newPos, newPos);
+      el.focus();
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    function initGeoGebraKeyboard() {
+      const tabs = document.querySelectorAll('.gg-kb-tab');
+      const grids = document.querySelectorAll('.gg-kb-grid');
+
+      tabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const target = tab.dataset.tab;
+          tabs.forEach((t) => t.classList.remove('active'));
+          grids.forEach((g) => g.classList.remove('active'));
+          tab.classList.add('active');
+          const targetGrid = document.querySelector(`.gg-kb-grid[data-tab="${target}"]`);
+          if (targetGrid) targetGrid.classList.add('active');
+        });
+      });
+
+      document.querySelectorAll('.gg-kb-key').forEach((key) => {
+        key.addEventListener('click', () => {
+          const input = activeMathInput || document.getElementById('cas-expr') || document.querySelector('input[type="text"]');
+          if (!input) return;
+
+          const val = key.dataset.val ?? key.textContent.trim();
+          if (key.dataset.action === 'backspace') {
+            const start = input.selectionStart ?? input.value.length;
+            const end = input.selectionEnd ?? input.value.length;
+            if (start === end && start > 0) {
+              input.value = input.value.slice(0, start - 1) + input.value.slice(end);
+              input.setSelectionRange(start - 1, start - 1);
+            } else {
+              input.value = input.value.slice(0, start) + input.value.slice(end);
+              input.setSelectionRange(start, start);
+            }
+            input.focus();
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+          } else if (key.dataset.action === 'enter') {
+            calculate('simplify');
+          } else {
+            insertAtCursor(input, val);
+          }
+        });
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      initGeoGebraKeyboard();
+      initDefaultPlot();
+    });
+  </script>
+</body>
+</html>

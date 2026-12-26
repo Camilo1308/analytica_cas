@@ -1561,138 +1561,997 @@
                 transition: transform 0.1s;
             }
         }
-    </style>
+    
+        /* ==========================================================
+           ANALYTICA CAS — GeoGebra-inspired workspace refresh
+           Presentation-only overrides: existing IDs and JS handlers
+           are intentionally preserved.
+           ========================================================== */
+        :root {
+            --gg-blue: #2878d0;
+            --gg-line: #d8dde5;
+            --gg-surface: #ffffff;
+            --gg-workspace: #eef1f5;
+            --gg-text: #263445;
+        }
+
+        html, body {
+            background: var(--gg-workspace) !important;
+            color: var(--gg-text);
+        }
+
+        body {
+            background-image: none !important;
+        }
+
+        .navbar-geogebra {
+            height: 54px;
+            min-height: 54px;
+            padding: 0 16px;
+            background: #fff;
+            border: 0;
+            border-bottom: 1px solid var(--gg-line);
+            box-shadow: 0 1px 3px rgba(25, 40, 60, .08);
+        }
+
+        .navbar-brand {
+            font-size: 1.18rem;
+            letter-spacing: -.025em;
+            background: none;
+            color: #263445;
+            -webkit-text-fill-color: currentColor;
+        }
+
+        .navbar-geogebra .mode-badge {
+            background: #edf4fc;
+            color: #356da8;
+            margin-left: 12px;
+        }
+
+        .navbar-geogebra .complex-toggle {
+            background: #edf4fc;
+            border: 1px solid #dce8f5;
+        }
+
+        .navbar-geogebra .complex-toggle span {
+            color: #365b7f !important;
+        }
+
+        .main-wrapper {
+            height: calc(100vh - 54px);
+            min-height: 0;
+            padding: 0;
+            gap: 0;
+            background: var(--gg-workspace);
+        }
+
+        .input-panel {
+            width: 350px;
+            min-width: 310px;
+            max-width: 42vw;
+            padding: 12px;
+            border-radius: 0;
+            background: #fff;
+            border-right: 1px solid var(--gg-line);
+            box-shadow: 2px 0 8px rgba(30, 45, 65, .04);
+        }
+
+        .tab-buttons {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 5px;
+            margin: -2px -2px 12px;
+            padding: 0 0 10px;
+            border-bottom: 1px solid var(--gg-line);
+            overflow: visible;
+        }
+
+        .tab-btn {
+            min-width: 0;
+            width: 100%;
+            min-height: 39px;
+            padding: 6px 4px;
+            border: 1px solid #e3e7ed;
+            border-radius: 5px;
+            background: #f8fafc;
+            color: #46576a;
+            font-size: .68rem;
+            font-weight: 600;
+            white-space: normal;
+            line-height: 1.15;
+        }
+
+        .tab-btn i {
+            display: block;
+            margin: 0 0 3px;
+            font-size: .8rem;
+        }
+
+        .tab-btn:hover {
+            background: #edf4fc;
+            border-color: #b9d3ef;
+        }
+
+        .tab-btn.active,
+        .tab-btn.active.tab-matrix,
+        .tab-btn.active.tab-ode,
+        .tab-btn.active.tab-fractal,
+        .tab-btn.active.tab-fractal3d,
+        .tab-btn.active.tab-equation,
+        .tab-btn.active.tab-transform,
+        .tab-btn.active.tab-inequality,
+        .tab-btn.active.tab-conic,
+        .tab-btn.active.tab-plot3d,
+        .tab-btn.active.tab-system {
+            background: #e8f2fd;
+            border-color: #8db9e6;
+            color: #1768b5;
+            box-shadow: inset 0 0 0 1px rgba(40, 120, 208, .05);
+        }
+
+        .section-title {
+            margin-top: 12px;
+            color: #52657a !important;
+            font-size: .7rem;
+            letter-spacing: .045em;
+            text-transform: uppercase;
+        }
+
+        .expression-input,
+        .param-input {
+            border-color: #d6dce5;
+            border-radius: 5px;
+            box-shadow: none;
+        }
+
+        .expression-input:focus,
+        .param-input:focus {
+            border-color: #78aee2;
+            box-shadow: 0 0 0 2px rgba(40, 120, 208, .10);
+        }
+
+        .action-btn {
+            border-radius: 5px;
+            box-shadow: none;
+        }
+
+        .output-panel {
+            min-width: 0;
+            padding: 0;
+            gap: 0;
+            overflow: hidden;
+            background: #fff;
+        }
+
+        .output-panel > .card-geogebra:has(#plot-container) {
+            order: -1;
+            display: flex;
+            flex: 1 1 auto;
+            flex-direction: column;
+            min-height: 0;
+            margin: 0;
+            padding: 10px 12px 8px;
+            border: 0;
+            border-radius: 0;
+            background: #fff;
+            box-shadow: none;
+        }
+
+        .output-panel > .card-geogebra:has(#plot-container) > .d-flex:first-child {
+            min-height: 34px;
+            margin-bottom: 5px !important;
+            padding: 0 2px 7px;
+            border-bottom: 1px solid #edf0f4;
+        }
+
+        .plot-area {
+            flex: 1 1 auto;
+            min-height: 0;
+            padding: 0;
+            overflow: hidden;
+            border: 1px solid #e4e8ee;
+            border-radius: 5px;
+            background-color: #fff;
+            background-image:
+                linear-gradient(rgba(120, 140, 160, .045) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(120, 140, 160, .045) 1px, transparent 1px);
+            background-size: 24px 24px;
+        }
+
+        #plot-container {
+            height: 100%;
+            min-height: 420px;
+        }
+
+        #plot-hint {
+            margin-top: 5px !important;
+            color: #8793a1 !important;
+            font-size: .68rem;
+        }
+
+        .output-panel > .card-geogebra:not(:has(#plot-container)),
+        #steps-container {
+            flex: 0 0 auto;
+            margin: 0;
+            padding: 9px 14px;
+            border: 0;
+            border-top: 1px solid var(--gg-line);
+            border-radius: 0;
+            background: #fbfcfe;
+            box-shadow: none;
+        }
+
+        .output-panel > .card-geogebra:not(:has(#plot-container)) .result-area {
+            min-height: 42px;
+            padding: 8px;
+            border: 1px solid #e8edf2;
+            border-radius: 5px;
+            background: #fff;
+        }
+
+        #steps-container .card-geogebra {
+            padding: 0;
+            border: 0;
+            box-shadow: none;
+            background: transparent;
+        }
+
+        body.dark-mode {
+            background: #111827 !important;
+            color: #e5e7eb;
+        }
+
+        body.dark-mode .navbar-geogebra,
+        body.dark-mode .input-panel,
+        body.dark-mode .output-panel,
+        body.dark-mode .output-panel > .card-geogebra:has(#plot-container) {
+            background: #182232;
+            border-color: #334155;
+        }
+
+        body.dark-mode .navbar-brand {
+            color: #e5edf7;
+            -webkit-text-fill-color: currentColor;
+        }
+
+        body.dark-mode .tab-btn {
+            background: #202d3e;
+            color: #d2dbe7;
+            border-color: #354459;
+        }
+
+        body.dark-mode .tab-btn.active {
+            background: #173c62;
+            color: #a9d2ff;
+            border-color: #3d78b5;
+        }
+
+        body.dark-mode .output-panel > .card-geogebra:not(:has(#plot-container)),
+        body.dark-mode #steps-container {
+            background: #1b293a;
+            border-color: #334155;
+            color: #e5e7eb;
+        }
+
+        body.dark-mode .plot-area {
+            background-color: #fff;
+        }
+
+        @media (max-width: 992px) {
+            .main-wrapper {
+                height: auto;
+                min-height: calc(100vh - 54px);
+                padding: 0;
+                gap: 0;
+            }
+
+            .input-panel {
+                width: 100%;
+                min-width: 0;
+                max-width: none;
+                max-height: none;
+                padding: 10px;
+                border-right: 0;
+                border-bottom: 1px solid var(--gg-line);
+            }
+
+            .tab-buttons {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+
+            .output-panel {
+                overflow: visible;
+                min-height: 520px;
+            }
+
+            .output-panel > .card-geogebra:has(#plot-container) {
+                min-height: 500px;
+            }
+
+            #plot-container {
+                height: 420px;
+                min-height: 420px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .navbar-geogebra {
+                flex-direction: row;
+                align-items: center !important;
+                min-height: 54px;
+                height: auto;
+                gap: 5px;
+            }
+
+            .navbar-geogebra > div:first-child {
+                width: auto;
+            }
+
+            .navbar-geogebra > div:last-child {
+                width: auto;
+            }
+
+            .tab-buttons {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+
+            .output-panel > .card-geogebra:has(#plot-container) {
+                padding: 8px;
+            }
+
+            #plot-container {
+                height: 340px;
+                min-height: 340px;
+            }
+        }
+
+    
+        /* GeoGebra-style graph workspace: toolbar + expression objects */
+        .gg-workspace-toolbar {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 5px;
+            padding: 6px 8px;
+            margin: 0 0 7px;
+            border: 1px solid #e0e5ec;
+            border-radius: 6px;
+            background: #f8fafc;
+        }
+        .gg-tool-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            padding-right: 7px;
+            margin-right: 3px;
+            border-right: 1px solid #dce2e9;
+        }
+        .gg-tool-group:last-child { border-right: 0; }
+        .gg-tool {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 31px;
+            height: 30px;
+            padding: 0 8px;
+            border: 1px solid transparent;
+            border-radius: 4px;
+            color: #435367;
+            background: transparent;
+            font-size: .76rem;
+        }
+        .gg-tool:hover { background: #eaf1f8; border-color: #d6e2ef; }
+        .gg-tool.active { color: #1768b5; background: #e4f0fc; border-color: #b7d3ef; }
+        .gg-tool-label { margin-left: 4px; font-size: .68rem; color: #637386; }
+        .gg-object-panel {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-height: 34px;
+            margin: 0 0 7px;
+            padding: 5px 8px;
+            overflow-x: auto;
+            border: 1px solid #e4e8ee;
+            border-radius: 5px;
+            background: #fff;
+        }
+        .gg-object-heading {
+            flex: 0 0 auto;
+            padding-right: 8px;
+            border-right: 1px solid #e3e8ef;
+            color: #718096;
+            font-size: .68rem;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+        .gg-object-empty { color: #8a96a5; font-size: .72rem; white-space: nowrap; }
+        .gg-object-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            flex: 0 0 auto;
+            max-width: 190px;
+            color: #344256;
+            font-size: .72rem;
+            white-space: nowrap;
+        }
+        .gg-object-item input { accent-color: #2878d0; margin: 0; }
+        .gg-object-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+        .gg-object-name { overflow: hidden; text-overflow: ellipsis; }
+        body.dark-mode .gg-workspace-toolbar {
+            background: #202d3e; border-color: #354459;
+        }
+        body.dark-mode .gg-tool { color: #d2dbe7; }
+        body.dark-mode .gg-tool:hover, body.dark-mode .gg-tool.active {
+            background: #173c62; border-color: #3d78b5; color: #b8d9fa;
+        }
+        body.dark-mode .gg-tool-label, body.dark-mode .gg-object-heading { color: #a7b5c7; }
+        body.dark-mode .gg-object-panel { background: #182232; border-color: #354459; }
+        body.dark-mode .gg-object-item { color: #e2e8f0; }
+        @media (max-width: 600px) {
+            .gg-workspace-toolbar { gap: 3px; padding: 5px; }
+            .gg-tool-group { padding-right: 4px; margin-right: 1px; }
+            .gg-tool { min-width: 28px; height: 28px; padding: 0 6px; }
+            .gg-tool-label { display: none; }
+            .gg-object-panel { min-height: 32px; }
+        }
+
+    
+        /* ==========================================================
+           TEMA GEOGEBRA CLASSIC / CALCOLATRICE GRAFICA (FULL REPLICA)
+           ========================================================== */
+        :root {
+            --gg-primary: #2962ff;
+            --gg-primary-hover: #1e4ed8;
+            --gg-bg: #f8f9fa;
+            --gg-surface: #ffffff;
+            --gg-border: #dadce0;
+            --gg-text: #202124;
+            --gg-text-muted: #5f6368;
+            --gg-toolbar-bg: #ffffff;
+            --gg-active-bg: #e8f0fe;
+        }
+
+        body {
+            background: var(--gg-bg) !important;
+            font-family: 'Roboto', 'Segoe UI', system-ui, sans-serif !important;
+            color: var(--gg-text);
+        }
+
+        /* Header pulito stile GeoGebra */
+        .navbar-geogebra {
+            height: 48px !important;
+            min-height: 48px !important;
+            padding: 0 12px !important;
+            background: var(--gg-surface) !important;
+            border-bottom: 1px solid var(--gg-border) !important;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
+        }
+
+        .navbar-brand {
+            font-size: 1.05rem !important;
+            font-weight: 600 !important;
+            color: #3c4043 !important;
+            background: none !important;
+            -webkit-text-fill-color: #3c4043 !important;
+        }
+
+        .mode-badge {
+            font-size: 0.65rem !important;
+            padding: 2px 8px !important;
+            background: #f1f3f4 !important;
+            color: var(--gg-text-muted) !important;
+            border: 1px solid var(--gg-border);
+        }
+
+        /* Main container a tutta schermata senza padding esterni */
+        .main-wrapper {
+            height: calc(100vh - 48px) !important;
+            padding: 0 !important;
+            gap: 0 !important;
+            display: flex !important;
+        }
+
+        /* Pannello sinistro: Vista Algebra */
+        .input-panel {
+            width: 360px !important;
+            min-width: 320px !important;
+            max-width: 40vw !important;
+            background: var(--gg-surface) !important;
+            border-radius: 0 !important;
+            border-right: 1px solid var(--gg-border) !important;
+            box-shadow: none !important;
+            padding: 10px 12px !important;
+        }
+
+        /* Tab stile toolbar verticale/griglia compatta */
+        .tab-buttons {
+            display: grid !important;
+            grid-template-columns: repeat(4, 1fr) !important;
+            gap: 4px !important;
+            padding-bottom: 8px !important;
+            margin-bottom: 10px !important;
+            border-bottom: 1px solid var(--gg-border) !important;
+        }
+
+        .tab-btn {
+            padding: 6px 2px !important;
+            min-height: 44px !important;
+            border: 1px solid transparent !important;
+            border-radius: 6px !important;
+            background: transparent !important;
+            color: var(--gg-text-muted) !important;
+            font-size: 0.63rem !important;
+            font-weight: 500 !important;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .tab-btn i {
+            font-size: 0.95rem !important;
+            margin-bottom: 2px !important;
+        }
+
+        .tab-btn:hover {
+            background: #f1f3f4 !important;
+            color: var(--gg-text) !important;
+        }
+
+        .tab-btn.active {
+            background: var(--gg-active-bg) !important;
+            color: var(--gg-primary) !important;
+            border-color: #c2d7fa !important;
+            font-weight: 600 !important;
+        }
+
+        /* Input formula stile GeoGebra */
+        .expression-input,
+        .param-input {
+            border: 1px solid var(--gg-border) !important;
+            border-radius: 4px !important;
+            background: #fff !important;
+            font-size: 0.95rem !important;
+            padding: 8px 10px !important;
+            transition: border-color 0.15s, box-shadow 0.15s;
+        }
+
+        .expression-input:focus,
+        .param-input:focus {
+            border-color: var(--gg-primary) !important;
+            box-shadow: 0 0 0 2px rgba(41, 98, 255, 0.15) !important;
+        }
+
+        .action-btn {
+            border-radius: 4px !important;
+            font-weight: 500 !important;
+            font-size: 0.78rem !important;
+            padding: 7px 10px !important;
+            box-shadow: none !important;
+        }
+
+        .action-btn:hover {
+            transform: none !important;
+            filter: brightness(0.95);
+        }
+
+        /* Pannello destro: Vista Grafica a schermo intero */
+        .output-panel {
+            flex: 1 !important;
+            display: flex !important;
+            flex-direction: column !important;
+            background: #fff !important;
+            padding: 0 !important;
+            gap: 0 !important;
+            overflow: hidden !important;
+        }
+
+        /* Porta il grafico sempre in alto e fallo espandere */
+        .output-panel > .card-geogebra:has(#plot-container) {
+            order: -2 !important;
+            flex: 1 1 auto !important;
+            display: flex !important;
+            flex-direction: column !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            border: 0 !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+            min-height: 0 !important;
+        }
+
+        /* Nascondi l'intestazione superflua del grafico */
+        .output-panel > .card-geogebra:has(#plot-container) > .d-flex:first-child {
+            display: none !important;
+        }
+
+        /* Barra strumenti superiore stile GeoGebra */
+        .gg-workspace-toolbar {
+            margin: 0 !important;
+            padding: 4px 10px !important;
+            background: var(--gg-toolbar-bg) !important;
+            border: 0 !important;
+            border-bottom: 1px solid var(--gg-border) !important;
+            border-radius: 0 !important;
+            min-height: 44px;
+        }
+
+        .gg-tool {
+            min-width: 34px !important;
+            height: 34px !important;
+            border-radius: 4px !important;
+            border: 1px solid transparent !important;
+            color: #444 !important;
+        }
+
+        .gg-tool:hover {
+            background: #f1f3f4 !important;
+            border-color: var(--gg-border) !important;
+        }
+
+        .gg-tool.active {
+            background: var(--gg-active-bg) !important;
+            color: var(--gg-primary) !important;
+            border-color: #a8c7fa !important;
+        }
+
+        /* Barra oggetti (f, g, Punto A...) */
+        .gg-object-panel {
+            margin: 0 !important;
+            padding: 4px 12px !important;
+            border: 0 !important;
+            border-bottom: 1px solid #eceff1 !important;
+            border-radius: 0 !important;
+            background: #fafbfc !important;
+        }
+
+        /* Area del grafico pulita */
+        .plot-area {
+            flex: 1 1 auto !important;
+            border: 0 !important;
+            border-radius: 0 !important;
+            background: #ffffff !important;
+            position: relative;
+        }
+
+        #plot-container {
+            width: 100% !important;
+            height: 100% !important;
+            min-height: 350px !important;
+        }
+
+        #plot-hint {
+            display: none !important;
+        }
+
+        /* Barra Risultati compatta in basso */
+        .output-panel > .card-geogebra:not(:has(#plot-container)) {
+            order: 1 !important;
+            flex: 0 0 auto !important;
+            margin: 0 !important;
+            padding: 8px 16px !important;
+            border: 0 !important;
+            border-top: 1px solid var(--gg-border) !important;
+            border-radius: 0 !important;
+            background: #ffffff !important;
+            box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.03) !important;
+            max-height: 140px;
+            overflow-y: auto;
+        }
+
+        .result-area {
+            min-height: 36px !important;
+            padding: 6px 12px !important;
+            background: #f8f9fa !important;
+            border: 1px solid #eceff1 !important;
+            border-radius: 4px !important;
+        }
+
+        /* Dark mode coerente */
+        body.dark-mode {
+            --gg-bg: #1e1e1e;
+            --gg-surface: #252526;
+            --gg-border: #3c3c3c;
+            --gg-text: #e0e0e0;
+            --gg-text-muted: #a0a0a0;
+            --gg-toolbar-bg: #2d2d30;
+            --gg-active-bg: #264f78;
+        }
+
+        body.dark-mode .gg-object-panel {
+            background: #252526 !important;
+        }
+
+        /* ==========================================================
+           TASTIERA MATEMATICA VIRTUALE STILE GEOGEBRA
+           ========================================================== */
+        .gg-kb-toggle {
+            position: fixed;
+            left: 14px;
+            bottom: 14px;
+            z-index: 1200;
+            width: 44px;
+            height: 44px;
+            border-radius: 10px;
+            border: 1px solid #dadce0;
+            background: #ffffff;
+            color: #202124;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.15rem;
+            cursor: pointer;
+            transition: background 0.15s, color 0.15s, transform 0.15s;
+        }
+
+        .gg-kb-toggle:hover {
+            background: #e8f0fe;
+            color: #2962ff;
+        }
+
+        .gg-kb-toggle.open {
+            background: #2962ff;
+            color: #ffffff;
+            border-color: #2962ff;
+        }
+
+        .gg-keyboard {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 1190;
+            background: #f1f3f4;
+            border-top: 1px solid #dadce0;
+            box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.12);
+            transform: translateY(105%);
+            transition: transform 0.22s ease;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .gg-keyboard.open {
+            transform: translateY(0);
+        }
+
+        .gg-kb-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 4px 10px;
+            background: #ffffff;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        .gg-kb-tabs {
+            display: flex;
+            gap: 4px;
+        }
+
+        .gg-kb-tab {
+            border: 0;
+            background: transparent;
+            color: #5f6368;
+            font-size: 0.78rem;
+            font-weight: 600;
+            padding: 6px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .gg-kb-tab:hover {
+            background: #f1f3f4;
+        }
+
+        .gg-kb-tab.active {
+            background: #e8f0fe;
+            color: #2962ff;
+        }
+
+        .gg-kb-close {
+            border: 0;
+            background: transparent;
+            color: #5f6368;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+
+        .gg-kb-close:hover {
+            background: #f1f3f4;
+            color: #202124;
+        }
+
+        .gg-kb-body {
+            max-width: 760px;
+            margin: 0 auto;
+            padding: 8px;
+        }
+
+        .gg-kb-grid {
+            display: grid;
+            grid-template-columns: repeat(9, minmax(0, 1fr));
+            gap: 5px;
+        }
+
+        .gg-kb-grid.cols-8 {
+            grid-template-columns: repeat(8, minmax(0, 1fr));
+        }
+
+        .gg-kb-key {
+            height: 40px;
+            border: 1px solid #dadce0;
+            border-radius: 6px;
+            background: #ffffff;
+            color: #202124;
+            font-size: 0.92rem;
+            font-weight: 500;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+            transition: background 0.1s;
+        }
+
+        .gg-kb-key:hover {
+            background: #e8f0fe;
+            border-color: #c2d7fa;
+        }
+
+        .gg-kb-key:active {
+            background: #d2e3fc;
+            transform: translateY(1px);
+        }
+
+        .gg-kb-key.num {
+            font-weight: 600;
+            font-size: 1rem;
+        }
+
+        .gg-kb-key.op {
+            background: #f8f9fa;
+            color: #174ea6;
+        }
+
+        .gg-kb-key.action {
+            background: #e8eaed;
+            color: #3c4043;
+        }
+
+        .gg-kb-key.enter {
+            background: #2962ff;
+            color: #ffffff;
+            border-color: #2962ff;
+        }
+
+        .gg-kb-key.enter:hover {
+            background: #1e4ed8;
+        }
+
+        .gg-kb-key.span-2 {
+            grid-column: span 2;
+        }
+
+        /* Dark mode tastiera */
+        body.dark-mode .gg-kb-toggle {
+            background: #2d2d30;
+            border-color: #3c3c3c;
+            color: #e0e0e0;
+        }
+
+        body.dark-mode .gg-keyboard {
+            background: #1e1e1e;
+            border-top-color: #3c3c3c;
+        }
+
+        body.dark-mode .gg-kb-header {
+            background: #252526;
+            border-bottom-color: #3c3c3c;
+        }
+
+        body.dark-mode .gg-kb-tab {
+            color: #a0a0a0;
+        }
+
+        body.dark-mode .gg-kb-tab.active {
+            background: #264f78;
+            color: #9ecbff;
+        }
+
+        body.dark-mode .gg-kb-key {
+            background: #2d2d30;
+            border-color: #454545;
+            color: #e0e0e0;
+        }
+
+        body.dark-mode .gg-kb-key.op {
+            background: #252526;
+            color: #8ab4f8;
+        }
+
+        body.dark-mode .gg-kb-key.action {
+            background: #383838;
+            color: #e0e0e0;
+        }
+
+        @media (max-width: 600px) {
+            .gg-kb-grid {
+                grid-template-columns: repeat(7, minmax(0, 1fr));
+                gap: 4px;
+            }
+            .gg-kb-key {
+                height: 36px;
+                font-size: 0.82rem;
+            }
+        }
+
+    
+/* ===== Tema GeoGebra (da index_updated) ===== */
+:root{--gg-primary:#3f51b5;--gg-bg:#f8f9fa;--gg-surface:#fff;--gg-border:#dce0e6;--gg-text:#212529;--accent:#3f51b5}
+body.dark-mode{--gg-primary:#9fa8da;--gg-bg:#121826;--gg-surface:#1e293b;--gg-border:#334155;--gg-text:#e2e8f0}
+body,body.dark-mode{display:flex;flex-direction:column;height:100dvh;background:var(--gg-bg)!important;color:var(--gg-text);font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
+.gg-menubar{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-height:46px;padding:4px 12px;background:var(--gg-surface);border-bottom:1px solid var(--gg-border);flex-shrink:0}
+.gg-brand{display:flex;gap:6px;align-items:center;font-weight:700;color:var(--gg-primary);margin-right:10px}
+.gg-menu-btn{border:0;background:transparent;color:var(--gg-text);padding:6px 10px;border-radius:6px;font-size:.88rem;font-weight:500}
+.gg-menu-btn:hover,.gg-menu-btn.show{background:rgba(63,81,181,.1);color:var(--gg-primary)}
+.gg-dropdown{min-width:225px;font-size:.88rem;border-radius:8px;padding:6px;z-index:1100}
+.gg-dropdown .dropdown-item{display:flex;gap:10px;align-items:center;border-radius:6px;padding:7px 10px}
+.main-wrapper{display:flex!important;flex-direction:row!important;flex:1;min-height:0;height:auto!important;gap:0!important;padding:0!important;margin:0!important;max-width:none!important;overflow:hidden!important}
+.input-panel,body.dark-mode .input-panel{width:380px!important;max-width:380px!important;flex:0 0 380px!important;height:100%!important;max-height:none!important;overflow-y:auto!important;padding:0 12px 12px!important;margin:0!important;border-radius:0!important;box-shadow:none!important;background:var(--gg-surface)!important;border-right:1px solid var(--gg-border)}
+.output-panel{flex:1!important;min-width:0;display:flex!important;flex-direction:column;height:100%!important;max-height:none!important;padding:0!important;margin:0!important;gap:0!important;overflow:hidden!important}
+.tab-buttons{display:flex!important;flex-wrap:wrap!important;gap:0!important;position:sticky;top:0;z-index:5;background:var(--gg-surface)!important;border-bottom:1px solid var(--gg-border);border-radius:0!important;padding:8px 0 0!important;margin-bottom:12px!important;overflow:visible!important}
+.tab-buttons .tab-btn{flex:0 0 auto!important;background:transparent!important;box-shadow:none!important;transform:none!important;color:var(--gg-primary)!important;border:1px solid transparent!important;border-bottom:0!important;border-radius:6px 6px 0 0!important;padding:6px 9px!important;font-size:.8rem!important}
+.tab-buttons .tab-btn.active{color:var(--gg-text)!important;border-color:var(--gg-border)!important;background:var(--gg-bg)!important}
+.input-panel .card-geogebra{box-shadow:none!important;border:1px solid var(--gg-border);border-radius:8px!important;padding:10px!important;margin:12px 0 0!important;transform:none!important}
+.output-panel>.card-geogebra{flex:1;display:flex;flex-direction:column;min-height:0;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;transform:none!important;background:var(--gg-bg)!important}
+.output-panel>.card-geogebra>div:first-child{display:none!important}
+.gg-workspace-toolbar{margin:0!important;border-radius:0!important;padding:6px 10px!important;background:var(--gg-surface)!important;border-bottom:1px solid var(--gg-border)}
+.gg-object-panel{margin:0!important;border-radius:0!important}
+.plot-area{flex:1;min-height:0!important;height:auto!important;margin:0!important;border:0!important;border-radius:0!important}
+.plot-area #plot-container{width:100%!important;height:100%!important;min-height:0!important;max-height:none!important}
+#plot-container img{max-width:100%;max-height:100%;object-fit:contain}
+#plot-hint{margin:0!important;padding:4px 10px;background:var(--gg-surface)}
+.result-area{background:var(--gg-bg)!important;border:1px solid var(--gg-border)!important;border-radius:8px!important;min-height:54px;overflow-x:auto}
+.input-panel .btn-primary,.input-panel .btn-calc{border-radius:6px}
+.gg-kb-toggle{display:none!important}
+.gg-keyboard{background:var(--gg-bg)!important;border-top:1px solid var(--gg-border)!important}
+.gg-kb-key{background:var(--gg-surface)!important;color:var(--gg-text)!important;border:1px solid var(--gg-border)!important;border-radius:6px!important}
+@media(max-width:800px){html,body{height:auto!important;min-height:100dvh;overflow:auto!important}.main-wrapper{flex-direction:column!important;overflow:visible!important}.input-panel,body.dark-mode .input-panel{width:100%!important;max-width:100%!important;flex:none!important;height:auto!important}.output-panel{flex:none!important;height:75dvh!important}}
+.fn-menu{max-height:75vh;overflow-y:auto}
+.gg-dropdown .fn-item.active{background:var(--gg-primary);color:#fff}
+.gg-dropdown .fn-item.active i{color:#fff}
+.input-panel{padding-top:12px!important}
+
+/* ===== Disposizione a barra laterale ===== */
+.gg-menubar{min-height:64px;flex-wrap:nowrap;gap:14px;padding:6px 18px;box-shadow:0 1px 5px rgba(0,0,0,.18);z-index:20}
+.gg-brand{font-size:1.35rem;white-space:nowrap}
+.gg-burger{font-size:1.25rem}.gg-burger::after{display:none}
+.gg-pill{border:1px solid var(--gg-border);border-radius:22px;padding:6px 18px;white-space:nowrap}
+.gg-rail{flex:0 0 72px;display:flex;flex-direction:column;gap:8px;padding-top:24px;background:var(--gg-surface);border-right:1px solid var(--gg-border)}
+.gg-rail button{border:0;background:none;color:#777;font-size:.7rem;padding:8px 2px}
+.gg-rail button i{display:block;font-size:1.35rem;margin-bottom:5px}
+.gg-rail button.active{color:var(--gg-primary)}
+.main-wrapper.no-panel .input-panel{display:none}
+.output-panel{position:relative}
+.output-panel:not(.tools-on) .gg-workspace-toolbar,#plot-hint{display:none!important}
+.gg-float{position:absolute;right:14px;z-index:8;display:flex;flex-direction:column;gap:6px}
+.gg-float button{width:36px;height:36px;border-radius:50%;border:0;background:var(--gg-surface);color:#666;box-shadow:0 1px 5px rgba(0,0,0,.3)}
+.gg-kb-mini{position:sticky;bottom:6px;align-self:flex-start;border:0;border-radius:4px;background:#777;color:#fff;padding:3px 9px;margin-top:auto}
+.input-panel{display:flex;flex-direction:column}.input-panel>*{flex-shrink:0}
+@media(max-width:800px){.gg-menubar{flex-wrap:wrap}.gg-rail{flex:none;flex-direction:row;justify-content:space-around;padding:4px}}
+</style>
 </head>
 
 <body>
-    <nav class="navbar-geogebra">
-        <div class="d-flex align-items-center">
-            <i class="fas fa-calculator me-2" style="color: var(--accent); font-size: 1.5rem;"></i>
-            <span class="navbar-brand">Analytica CAS</span>
-            <span class="mode-badge ms-3" id="mode-badge">🔢 Modo Reale</span>
-        </div>
-        <div class="d-flex align-items-center gap-2">
-            <div class="form-check form-switch mb-0 desktop-only">
-                <input class="form-check-input" type="checkbox" id="auto-update-toggle" checked>
-                <label class="form-check-label" for="auto-update-toggle" style="font-size: 0.75rem; color: #64748b;">
-                    <i class="fas fa-sync-alt"></i> Auto
-                </label>
-            </div>
-            <button class="btn btn-sm btn-outline-secondary" onclick="toggleTheme()">
-                <i class="fas fa-moon" id="theme-icon"></i>
-            </button>
-            <div class="complex-toggle desktop-only">
-                <span style="color: white; font-size: 0.8rem;">Complesso</span>
-                <label class="toggle-switch">
-                    <input type="checkbox" id="complex-mode">
-                    <span class="toggle-slider"></span>
-                </label>
-            </div>
-
-            <button class="btn btn-sm btn-primary d-none" id="install-pwa-btn" onclick="installPWA()">
-                <i class="fas fa-download me-1"></i>
-                <span class="d-none d-md-inline">Installa</span>
-            </button>
-
-            <div class="user-menu dropdown">
-                <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown"
-                    aria-expanded="false">
-                    <i class="fas fa-user-circle"></i>
-                    <span style="max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                        {{ user.username if user else 'Ospite' }}
-                    </span>
-                </button>
-                <ul class="dropdown-menu dropdown-menu-end shadow">
-                    <li class="mobile-only">
-                        <div class="dropdown-item d-flex justify-content-between align-items-center"
-                            style="cursor: default;">
-                            <span><i class="fas fa-sync-alt me-2"></i>Auto-update</span>
-                            <div class="form-check form-switch mb-0">
-                                <input class="form-check-input" type="checkbox" id="auto-update-toggle-mobile" checked>
-                            </div>
-                        </div>
-                    </li>
-                    <li class="mobile-only">
-                        <div class="dropdown-item d-flex justify-content-between align-items-center"
-                            style="cursor: default;">
-                            <span><i class="fas fa-flask me-2"></i>Modo complesso</span>
-                            <div class="form-check form-switch mb-0">
-                                <input class="form-check-input" type="checkbox" id="complex-mode-mobile">
-                            </div>
-                        </div>
-                    </li>
-                    <li class="mobile-only">
-                        <hr class="dropdown-divider">
-                    </li>
-
-                    <li>
-                        <a class="dropdown-item" href="{{ url_for('auth.profile') }}">
-                            <i class="fas fa-id-card me-2"></i> Profilo
-                        </a>
-                    </li>
-                    <li>
-                        <a class="dropdown-item" href="#" onclick="showServerHistory(); return false;">
-                            <i class="fas fa-history me-2"></i> Cronologia
-                        </a>
-                    </li>
-                    <li>
-                        <a class="dropdown-item" href="#" onclick="openSavedPanel(); return false;">
-                            <i class="fas fa-bookmark me-2"></i> Espressioni salvate
-                        </a>
-                    </li>
-                    <li>
-                        <hr class="dropdown-divider">
-                    </li>
-                    <li>
-                        <a class="dropdown-item text-danger" href="{{ url_for('auth.logout') }}">
-                            <i class="fas fa-sign-out-alt me-2"></i> Logout
-                        </a>
-                    </li>
-                </ul>
-            </div>
-        </div>
-    </nav>
+    <header class="gg-menubar"><div class="gg-brand"><i class="fa-solid fa-square-root-variable"></i><span>Analytica CAS</span></div><div class="dropdown"><button class="gg-menu-btn dropdown-toggle" data-bs-toggle="dropdown">Funzioni: <strong id="fn-current">CAS</strong></button><ul class="dropdown-menu gg-dropdown fn-menu"><li><h6 class="dropdown-header">Calcolo</h6></li><li><button type="button" class="dropdown-item fn-item active" data-tab="cas" onclick="switchTab('cas')"><i class="fa-solid fa-calculator"></i> CAS</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="limit" onclick="switchTab('limit')"><i class="fa-solid fa-arrow-right-to-bracket"></i> Limiti</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="transforms" onclick="switchTab('transforms')"><i class="fa-solid fa-wave-square"></i> Trasformate</button></li><li><h6 class="dropdown-header">Algebra</h6></li><li><button type="button" class="dropdown-item fn-item" data-tab="equations" onclick="switchTab('equations')"><i class="fa-solid fa-equals"></i> Equazioni</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="systems" onclick="switchTab('systems')"><i class="fa-solid fa-diagram-project"></i> Sistemi</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="inequalities" onclick="switchTab('inequalities')"><i class="fa-solid fa-not-equal"></i> Disequazioni</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="matrix" onclick="switchTab('matrix')"><i class="fa-solid fa-table-cells"></i> Matrici</button></li><li><h6 class="dropdown-header">Geometria e grafici</h6></li><li><button type="button" class="dropdown-item fn-item" data-tab="conics" onclick="switchTab('conics')"><i class="fa-solid fa-circle"></i> Coniche</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="plot3d" onclick="switchTab('plot3d')"><i class="fa-solid fa-cube"></i> Grafici 3D</button></li><li><h6 class="dropdown-header">Equazioni differenziali</h6></li><li><button type="button" class="dropdown-item fn-item" data-tab="ode" onclick="switchTab('ode')"><i class="fa-solid fa-chart-line"></i> ODE / PDE</button></li><li><h6 class="dropdown-header">Frattali</h6></li><li><button type="button" class="dropdown-item fn-item" data-tab="fractal" onclick="switchTab('fractal')"><i class="fa-solid fa-snowflake"></i> Frattali 2D</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="fractal3d" onclick="switchTab('fractal3d')"><i class="fa-solid fa-cubes"></i> Frattali 3D</button></li></ul></div><div class="dropdown"><button class="gg-menu-btn dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-bars me-1"></i> File</button><ul class="dropdown-menu gg-dropdown"><li><button class="dropdown-item" type="button" onclick="location.reload()"><i class="fa-solid fa-file"></i> Nuovo</button></li><li><button class="dropdown-item" type="button" onclick="openSaveDialog()"><i class="fa-solid fa-floppy-disk"></i> Salva...</button></li><li><button class="dropdown-item" type="button" onclick="openSavedPanel()"><i class="fa-solid fa-bookmark"></i> Espressioni salvate</button></li><li><button class="dropdown-item" type="button" onclick="showServerHistory()"><i class="fa-solid fa-clock-rotate-left"></i> Cronologia</button></li><li><hr class="dropdown-divider"></li><li><button class="dropdown-item" type="button" onclick="exportPlot()"><i class="fa-solid fa-image"></i> Esporta grafico (PNG)</button></li></ul></div><div class="dropdown"><button class="gg-menu-btn dropdown-toggle" data-bs-toggle="dropdown">Modifica</button><ul class="dropdown-menu gg-dropdown"><li><button class="dropdown-item" type="button" onclick="ggClearInput()"><i class="fa-solid fa-eraser"></i> Pulisci input</button></li><li><button class="dropdown-item" type="button" onclick="document.getElementById('gg-kb-toggle').click()"><i class="fa-solid fa-keyboard"></i> Tastiera virtuale</button></li></ul></div><div class="dropdown"><button class="gg-menu-btn dropdown-toggle" data-bs-toggle="dropdown">Visualizza</button><ul class="dropdown-menu gg-dropdown"><li><button class="dropdown-item" type="button" onclick="ggToggleGrid()"><i class="fa-solid fa-border-all"></i> Mostra/Nascondi griglia</button></li><li><button class="dropdown-item" type="button" onclick="ggToggleAxes()"><i class="fa-solid fa-up-down-left-right"></i> Mostra/Nascondi assi</button></li><li><button class="dropdown-item" type="button" onclick="ggRefreshPlot()"><i class="fa-solid fa-rotate"></i> Aggiorna grafico</button></li><li><button class="dropdown-item" type="button" onclick="ggToggleIso()"><i class="fa-solid fa-ruler-combined"></i> Scala isometrica 1:1</button></li><li><button class="dropdown-item" type="button" onclick="ggResetView()"><i class="fa-solid fa-magnifying-glass"></i> Ripristina zoom</button></li><li><hr class="dropdown-divider"></li><li><button class="dropdown-item" type="button" onclick="toggleTheme()"><i class="fas fa-moon" id="theme-icon"></i> Tema chiaro/scuro</button></li></ul></div><div class="dropdown"><button class="gg-menu-btn dropdown-toggle" data-bs-toggle="dropdown">Aiuto</button><ul class="dropdown-menu gg-dropdown"><li><button class="dropdown-item" type="button" onclick="showEquationCheatsheet()"><i class="fa-solid fa-book"></i> Sintassi e formule</button></li></ul></div><div class="ms-auto d-flex align-items-center gap-3"><span class="mode-badge" id="mode-badge">🔢 Modo Reale</span><div class="form-check form-switch mb-0 small"><input class="form-check-input" type="checkbox" id="auto-update-toggle" checked><label class="form-check-label" for="auto-update-toggle">Auto</label></div><div class="form-check form-switch mb-0 small"><input class="form-check-input" type="checkbox" id="complex-mode" ><label class="form-check-label" for="complex-mode">Complesso</label></div><button class="btn btn-sm btn-primary d-none" id="install-pwa-btn" onclick="installPWA()">Installa</button><div class="dropdown"><button class="gg-menu-btn dropdown-toggle" data-bs-toggle="dropdown"><i class="fas fa-user-circle"></i> {{ user.username if user else 'Ospite' }}</button><ul class="dropdown-menu gg-dropdown"><li><a class="dropdown-item" href="{{ url_for('auth.profile') }}"><i class="fas fa-id-card"></i> Profilo</a></li><li><a class="dropdown-item" href="{{ url_for('auth.logout') }}"><i class="fas fa-sign-out-alt"></i> Logout</a></li></ul></div></div></header>
 
     <div class="main-wrapper">
         <div class="input-panel">
-            <div class="tab-buttons">
-                <button class="tab-btn active" data-tab="cas" onclick="switchTab('cas')">
-                    <i class="fas fa-function"></i> CAS
-                </button>
-                <button class="tab-btn tab-equation" data-tab="equations" onclick="switchTab('equations')">
-                    <i class="fas fa-equals"></i> Equazioni
-                </button>
-                <button class="tab-btn tab-system" data-tab="systems" onclick="switchTab('systems')">
-                    <i class="fas fa-project-diagram"></i> Sistemi
-                </button>
-                <button class="tab-btn tab-inequality" data-tab="inequalities" onclick="switchTab('inequalities')">
-                    <i class="fas fa-not-equal"></i> Disequazioni
-                </button>
-                <button class="tab-btn tab-conic" data-tab="conics" onclick="switchTab('conics')">
-                    <i class="fas fa-circle"></i> Coniche
-                </button>
-                <button class="tab-btn tab-plot3d" data-tab="plot3d" onclick="switchTab('plot3d')">
-                    <i class="fas fa-cube"></i> Grafici 3D
-                </button>
-                <button class="tab-btn tab-transform" data-tab="transforms" onclick="switchTab('transforms')">
-                    <i class="fas fa-wave-square"></i> Trasformate
-                </button>
-                <button class="tab-btn tab-matrix" data-tab="matrix" onclick="switchTab('matrix')">
-                    <i class="fas fa-th"></i> Matrici
-                </button>
-                <button class="tab-btn tab-ode" data-tab="ode" onclick="switchTab('ode')">
-                    <i class="fas fa-chart-line"></i> ODE/PDE
-                </button>
-                <button class="tab-btn tab-fractal" data-tab="fractal" onclick="switchTab('fractal')">
-                    <i class="fas fa-snowflake"></i> Frattali
-                </button>
-                <button class="tab-btn tab-fractal3d" data-tab="fractal3d" onclick="switchTab('fractal3d')">
-                    <i class="fas fa-cube"></i> Frattali 3D
-                </button>
-                <button class="tab-btn tab-limit" data-tab="limit" onclick="switchTab('limit')">
-                    <i class="fas fa-limit-fields"></i> Limiti
-                </button>
-            </div>
+            
             <!-- TAB LIMITI -->
             <div class="tab-panel" id="tab-limit">
                 <div class="section-title" style="color: #0ea5e9;">
@@ -3866,10 +4725,7 @@ x - 3 < 0</textarea>
 
 
 
-        </div>
-        <div class="output-panel">
-
-            <!-- ========== CARD RISULTATO ========== -->
+        <!-- ========== CARD RISULTATO ========== -->
             <div class="card-geogebra">
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <div class="d-flex align-items-center">
@@ -3902,27 +4758,6 @@ x - 3 < 0</textarea>
                 </div>
             </div>
 
-            <!-- ========== CARD GRAFICO ========== -->
-            <div class="card-geogebra">
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                    <div class="d-flex align-items-center">
-                        <i class="fas fa-chart-line me-2" style="color: var(--warning);"></i>
-                        <span class="fw-bold">Grafico / Immagine</span>
-                        <small class="text-muted ms-2" id="plot-status"></small>
-                    </div>
-                    <button class="btn btn-sm btn-outline-primary" onclick="exportPlot()" title="Esporta PNG">
-                        <i class="fas fa-download"></i>
-                    </button>
-                </div>
-                <div class="plot-area" id="plot-area">
-                    <div id="plot-container"></div>
-                </div>
-                <small class="text-muted d-block mt-2" id="plot-hint">
-                    <i class="fas fa-info-circle me-1"></i>
-                    Usa il mouse per zoom, trascina per spostare, doppio click per reset
-                </small>
-            </div>
-
             <!-- ========== CARD CRONOLOGIA ========== -->
             <div class="card-geogebra" id="history-panel" style="display: none;">
                 <div class="d-flex justify-content-between align-items-center mb-2">
@@ -3939,6 +4774,62 @@ x - 3 < 0</textarea>
             </div>
 
         </div>
+<div class="output-panel">
+<!-- ========== CARD GRAFICO ========== -->
+            <div class="card-geogebra">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <div class="d-flex align-items-center">
+                        <i class="fas fa-chart-line me-2" style="color: var(--warning);"></i>
+                        <span class="fw-bold">Grafico / Immagine</span>
+                        <small class="text-muted ms-2" id="plot-status"></small>
+                    </div>
+                    <button class="btn btn-sm btn-outline-primary" onclick="exportPlot()" title="Esporta PNG">
+                        <i class="fas fa-download"></i>
+                    </button>
+                </div>
+                
+                <div class="gg-workspace-toolbar" id="gg-workspace-toolbar" aria-label="Strumenti grafico">
+                    <div class="gg-tool-group">
+                        <button type="button" class="gg-tool active" id="gg-select-tool" title="Seleziona / muovi" aria-label="Seleziona">
+                            <i class="fa-solid fa-arrow-pointer"></i><span class="gg-tool-label">Seleziona</span>
+                        </button>
+                    </div>
+                    <div class="gg-tool-group">
+                        <button type="button" class="gg-tool" onclick="ggZoom(1.25)" title="Zoom avanti" aria-label="Zoom avanti"><i class="fa-solid fa-magnifying-glass-plus"></i></button>
+                        <button type="button" class="gg-tool" onclick="ggZoom(0.8)" title="Zoom indietro" aria-label="Zoom indietro"><i class="fa-solid fa-magnifying-glass-minus"></i></button>
+                        <button type="button" class="gg-tool" onclick="ggResetView()" title="Vista iniziale" aria-label="Vista iniziale"><i class="fa-solid fa-house"></i></button>
+                    </div>
+                    <div class="gg-tool-group">
+                        <button type="button" class="gg-tool active" id="gg-grid-tool" onclick="ggToggleGrid()" title="Mostra / nascondi griglia" aria-label="Griglia"><i class="fa-solid fa-border-all"></i></button>
+                        <button type="button" class="gg-tool active" id="gg-axis-tool" onclick="ggToggleAxes()" title="Mostra / nascondi assi" aria-label="Assi"><i class="fa-solid fa-crosshairs"></i></button>
+                    </div>
+                    <div class="gg-tool-group">
+                        <button type="button" class="gg-tool" id="gg-point-tool" onclick="ggSetConstructionTool('point')" title="Crea punto" aria-label="Crea punto"><i class="fa-solid fa-location-dot"></i><span class="gg-tool-label">Punto</span></button>
+                        <button type="button" class="gg-tool" id="gg-segment-tool" onclick="ggSetConstructionTool('segment')" title="Crea segmento con due clic" aria-label="Crea segmento"><i class="fa-solid fa-minus"></i><span class="gg-tool-label">Segmento</span></button>
+                        <button type="button" class="gg-tool" id="gg-circle-tool" onclick="ggSetConstructionTool('circle')" title="Crea circonferenza: centro e punto" aria-label="Crea circonferenza"><i class="fa-regular fa-circle"></i><span class="gg-tool-label">Cerchio</span></button>
+                        <button type="button" class="gg-tool" id="gg-delete-tool" onclick="ggDeleteLastConstruction()" title="Elimina ultimo oggetto costruito" aria-label="Elimina ultimo oggetto"><i class="fa-solid fa-eraser"></i></button>
+                        <button type="button" class="gg-tool" onclick="exportPlot()" title="Esporta grafico PNG" aria-label="Esporta PNG"><i class="fa-solid fa-camera"></i></button>
+                    </div>
+                    <div class="gg-tool-group"><button type="button" class="gg-tool" id="gg-refresh-tool" title="Aggiorna grafico" onclick="event.stopPropagation();ggRefreshPlot()"><i class="fa-solid fa-rotate"></i> <span class="gg-tool-label">Aggiorna</span></button><button type="button" class="gg-tool" id="gg-iso-tool" title="Scala isometrica (1:1)" aria-pressed="false" onclick="event.stopPropagation();ggToggleIso()"><i class="fa-solid fa-ruler-combined"></i> <span class="gg-tool-label">1:1</span></button></div>
+<button type="button" class="gg-tool ms-auto" onclick="event.stopPropagation();document.getElementById('gg-kb-toggle').click()" title="Tastiera"><i class="fa-solid fa-keyboard"></i> <span class="gg-tool-label">Tastiera</span></button>
+<span class="gg-tool-label" id="gg-tool-status">Vista grafica</span>
+                </div>
+                <div class="gg-object-panel" id="gg-object-panel" aria-live="polite">
+                    <span class="gg-object-heading"><i class="fa-solid fa-list-ul me-1"></i>Oggetti</span>
+                    <span class="gg-object-empty">Le curve appariranno qui quando generi un grafico.</span>
+                </div>
+
+                <div class="plot-area" id="plot-area">
+                    <div id="plot-container"></div>
+                </div>
+                <small class="text-muted d-block mt-2" id="plot-hint">
+                    <i class="fas fa-info-circle me-1"></i>
+                    Usa il mouse per zoom, trascina per spostare, doppio click per reset
+                </small>
+            </div>
+
+            </div>
+</div>
         <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
         <script>
             // =========================================================================
@@ -4041,11 +4932,14 @@ x - 3 < 0</textarea>
             function switchTab(tabName) {
                 currentTab = tabName;
 
-                document.querySelectorAll('.tab-btn').forEach(btn => {
+                document.querySelectorAll('.fn-item').forEach(btn => {
                     btn.classList.remove('active');
                 });
-                const targetBtn = document.querySelector(`.tab-btn[data-tab="${tabName}"]`);
-                if (targetBtn) targetBtn.classList.add('active');
+                const targetBtn = document.querySelector(`.fn-item[data-tab="${tabName}"]`);
+                if (targetBtn) {
+                    targetBtn.classList.add('active');
+                    document.getElementById('fn-current').textContent = targetBtn.textContent.trim();
+                }
 
                 document.querySelectorAll('.tab-panel').forEach(panel => {
                     panel.classList.remove('active');
@@ -5965,6 +6859,7 @@ x - 3 < 0</textarea>
                     await sendPayload(payload, silent);
                     return;
                 }
+                await sendPayload(payload, silent);
             }
 
             // =========================================================================
@@ -6424,39 +7319,6 @@ x - 3 < 0</textarea>
                 toggleFractal3DParams();
                 generateFractal3D();
             }
-            async function calculate(action, silent = false) {
-                // ── CASO SPECIALE: LIMITE ──
-                if (action === 'limit') {
-                    const limitExprEl = document.getElementById('limit-expression');
-                    const expr = limitExprEl ? limitExprEl.value.trim() : '';
-
-                    if (!expr) {
-                        showToast('Inserisci un\'espressione nella tab Limiti', 'warning');
-                        return;
-                    }
-
-                    const x0 = document.getElementById('limit-x0')?.value || '0';
-                    const side = document.getElementById('limit-side')?.value || 'both';
-                    const varName = document.getElementById('param-variable')?.value || 'x';
-
-                    const payload = {
-                        expression: expr,
-                        action: 'limit',
-                        variable: varName,
-                        x0: x0,
-                        limit_side: side,
-                        a: -10, b: 10,
-                        complex_mode: false
-                    };
-
-                    await sendPayload(payload, silent);
-                    return;
-                }
-
-                // ── RESTO DELLE AZIONI ──
-                lastAction = action;
-                // ... codice esistente ...
-            }
             // =========================================================================
             // RENDER GRAFICO (versione di sicurezza se non esiste)
             // =========================================================================
@@ -6590,13 +7452,37 @@ x - 3 < 0</textarea>
                     }];
                 }
 
+                const isDark = document.body.classList.contains('dark-mode');
                 const layout = {
-                    title: plotData.title || '',
-                    xaxis: { title: 'x' },
-                    yaxis: { title: 'y' },
+                    title: '',
+                    paper_bgcolor: isDark ? '#1e1e1e' : '#ffffff',
+                    plot_bgcolor: isDark ? '#1e1e1e' : '#ffffff',
+                    font: { family: 'Roboto, Segoe UI, sans-serif', color: isDark ? '#e0e0e0' : '#202124' },
+                    xaxis: {
+                        title: '',
+                        zeroline: true,
+                        zerolinecolor: isDark ? '#bdbdbd' : '#202124',
+                        zerolinewidth: 1.5,
+                        showgrid: typeof ggGridVisible !== 'undefined' ? ggGridVisible : true,
+                        gridcolor: isDark ? '#333333' : '#e0e0e0',
+                        gridwidth: 1,
+                        visible: typeof ggAxesVisible !== 'undefined' ? ggAxesVisible : true,
+                        tickfont: { size: 11 }
+                    },
+                    yaxis: {
+                        title: '',
+                        zeroline: true,
+                        zerolinecolor: isDark ? '#bdbdbd' : '#202124',
+                        zerolinewidth: 1.5,
+                        showgrid: typeof ggGridVisible !== 'undefined' ? ggGridVisible : true,
+                        gridcolor: isDark ? '#333333' : '#e0e0e0',
+                        gridwidth: 1,
+                        visible: typeof ggAxesVisible !== 'undefined' ? ggAxesVisible : true,
+                        tickfont: { size: 11 }
+                    },
                     hovermode: 'closest',
-                    showlegend: plotData.show_legend || false,
-                    margin: { t: 40, b: 40, l: 50, r: 20 }
+                    showlegend: false,
+                    margin: { t: 10, b: 25, l: 25, r: 10 }
                 };
 
                 if (plotData.equal_aspect) {
@@ -6738,6 +7624,603 @@ x - 3 < 0</textarea>
             if (typeof updateODESymbolicPreview === 'undefined') window.updateODESymbolicPreview = function () { };
             if (typeof updatePDEPreview === 'undefined') window.updatePDEPreview = function () { };
         </script>
+<script>
+
+        /* ==========================================================
+           GeoGebra-inspired graph controls. Existing CAS/plot logic
+           remains the source of mathematical data.
+           ========================================================== */
+        let ggGridVisible = true;
+        let ggAxesVisible = true;
+        let ggTraceVisibility = [];
+
+        function ggPlotReady() {
+            const plot = document.getElementById('plot-container');
+            return plot && plot.data && plot.data.length && typeof Plotly !== 'undefined';
+        }
+
+        function ggResetView() {
+            if (!ggPlotReady()) return;
+            Plotly.relayout('plot-container', {
+                'xaxis.autorange': true, 'yaxis.autorange': true,
+                'scene.camera': { eye: { x: 1.5, y: 1.5, z: 1.2 } }
+            });
+        }
+
+        function ggZoom(factor) {
+            if (!ggPlotReady()) return;
+            const plot = document.getElementById('plot-container');
+            const layout = plot.layout || {};
+            const xr = layout.xaxis && layout.xaxis.range;
+            const yr = layout.yaxis && layout.yaxis.range;
+            if (xr && yr && xr.length === 2 && yr.length === 2) {
+                const zoomRange = (r) => {
+                    const mid = (Number(r[0]) + Number(r[1])) / 2;
+                    const half = (Number(r[1]) - Number(r[0])) / (2 * factor);
+                    return [mid - half, mid + half];
+                };
+                Plotly.relayout(plot, { 'xaxis.range': zoomRange(xr), 'yaxis.range': zoomRange(yr),
+                    'xaxis.autorange': false, 'yaxis.autorange': false });
+            } else {
+                const step = factor > 1 ? 0.8 : 1.25;
+                Plotly.relayout(plot, { 'xaxis.autorange': true, 'yaxis.autorange': true });
+                const current = plot.layout || {};
+                if (current.xaxis && current.xaxis.range && current.yaxis && current.yaxis.range) {
+                    const z = (r) => { const m=(r[0]+r[1])/2, h=(r[1]-r[0])*step/2; return [m-h,m+h]; };
+                    Plotly.relayout(plot, {'xaxis.range':z(current.xaxis.range),'yaxis.range':z(current.yaxis.range)});
+                }
+            }
+        }
+
+        function ggToggleGrid() {
+            if (!ggPlotReady()) return;
+            ggGridVisible = !ggGridVisible;
+            const p = document.getElementById('plot-container');
+            const update = {};
+            if (p.layout && p.layout.xaxis) {
+                update['xaxis.showgrid'] = ggGridVisible;
+                update['yaxis.showgrid'] = ggGridVisible;
+            }
+            if (p.layout && p.layout.scene) {
+                update['scene.xaxis.showgrid'] = ggGridVisible;
+                update['scene.yaxis.showgrid'] = ggGridVisible;
+                update['scene.zaxis.showgrid'] = ggGridVisible;
+            }
+            Plotly.relayout(p, update);
+            document.getElementById('gg-grid-tool').classList.toggle('active', ggGridVisible);
+        }
+
+        function ggToggleAxes() {
+            if (!ggPlotReady()) return;
+            ggAxesVisible = !ggAxesVisible;
+            const p = document.getElementById('plot-container');
+            const update = {};
+            if (p.layout && p.layout.xaxis) {
+                update['xaxis.visible'] = ggAxesVisible;
+                update['yaxis.visible'] = ggAxesVisible;
+            }
+            if (p.layout && p.layout.scene) {
+                update['scene.xaxis.visible'] = ggAxesVisible;
+                update['scene.yaxis.visible'] = ggAxesVisible;
+                update['scene.zaxis.visible'] = ggAxesVisible;
+            }
+            Plotly.relayout(p, update);
+            document.getElementById('gg-axis-tool').classList.toggle('active', ggAxesVisible);
+        }
+
+        function ggRefreshObjects(traces) {
+            const panel = document.getElementById('gg-object-panel');
+            if (!panel) return;
+            panel.innerHTML = '<span class="gg-object-heading"><i class="fa-solid fa-list-ul me-1"></i>Oggetti</span>';
+            if (!traces || !traces.length) {
+                panel.insertAdjacentHTML('beforeend', '<span class="gg-object-empty">Nessun oggetto nel grafico.</span>');
+                return;
+            }
+            ggTraceVisibility = traces.map(t => t.visible !== 'legendonly' && t.visible !== false);
+            traces.forEach((trace, index) => {
+                const name = trace.name || (trace.type === 'scatter3d' ? `Oggetto 3D ${index + 1}` : `Funzione ${index + 1}`);
+                const color = (trace.line && trace.line.color) || (trace.marker && trace.marker.color) || '#2878d0';
+                const checked = ggTraceVisibility[index] ? 'checked' : '';
+                const safeName = String(name).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+                const item = document.createElement('label');
+                item.className = 'gg-object-item';
+                item.title = safeName;
+                item.innerHTML = `<input type="checkbox" ${checked} aria-label="Mostra ${safeName}"><span class="gg-object-dot" style="background:${String(color).replace(/[^#(),.%a-zA-Z0-9 -]/g,'')}"></span><span class="gg-object-name"></span>`;
+                item.querySelector('.gg-object-name').textContent = safeName;
+                item.querySelector('input').addEventListener('change', (event) => {
+                    ggTraceVisibility[index] = event.target.checked;
+                    if (ggPlotReady()) Plotly.restyle('plot-container', { visible: event.target.checked }, [index]);
+                });
+                panel.appendChild(item);
+            });
+        }
+
+        (function installGeoGebraPlotBridge() {
+            if (typeof Plotly === 'undefined' || Plotly.__ggBridgeInstalled) return;
+            const originalNewPlot = Plotly.newPlot.bind(Plotly);
+            Plotly.newPlot = function(...args) {
+                const result = originalNewPlot(...args);
+                Promise.resolve(result).then((plot) => {
+                    const target = typeof args[0] === 'string' ? document.getElementById(args[0]) : args[0];
+                    if (target && target.id === 'plot-container') {
+                        ggRefreshObjects(target.data || args[1]);
+                        ggBindConstructionClicks();
+                        if (ggConstructions.length) ggRenderConstructions();
+                    }
+                }).catch(() => {});
+                return result;
+            };
+            Plotly.__ggBridgeInstalled = true;
+        })();
+
+
+        /* Interactive 2D constructions: point, segment and circle.
+           Constructions are kept separately and re-applied after CAS redraws. */
+        let ggConstructionTool = 'select';
+        let ggPendingPoint = null;
+        let ggConstructions = [];
+        let ggConstructionClickHandler = null;
+
+        function ggSetConstructionTool(tool) {
+            ggConstructionTool = tool;
+            ggPendingPoint = null;
+            document.querySelectorAll('#gg-workspace-toolbar .gg-tool').forEach(b => { if (b.id !== 'gg-iso-tool') b.classList.remove('active'); });
+            const ids = {select:'gg-select-tool', point:'gg-point-tool', segment:'gg-segment-tool', circle:'gg-circle-tool'};
+            const active = document.getElementById(ids[tool]);
+            if (active) active.classList.add('active');
+            const labels = {
+                select:'Selezione e navigazione: trascina un punto o un estremo per modificare la costruzione',
+                point:'Punto: clicca nel piano',
+                segment:'Segmento: seleziona il primo estremo, poi il secondo',
+                circle:'Circonferenza: seleziona il centro, poi un punto'
+            };
+            const status = document.getElementById('gg-tool-status');
+            if (status) status.textContent = labels[tool] || 'Vista grafica';
+            ggBindConstructionClicks();
+        }
+
+        function ggGetPlotCoordinates(event) {
+            const plot = document.getElementById('plot-container');
+            if (!plot || !plot._fullLayout || !plot._fullLayout.xaxis || !plot._fullLayout.yaxis) return null;
+            const rect = plot.getBoundingClientRect();
+            const fl = plot._fullLayout;
+            const xaxis = fl.xaxis, yaxis = fl.yaxis;
+            const px = event.clientX - rect.left - (fl._size ? fl._size.l : 0);
+            const py = event.clientY - rect.top - (fl._size ? fl._size.t : 0);
+            if (!xaxis.p2d || !yaxis.p2d) return null;
+            const x = xaxis.p2d(px);
+            const y = yaxis.p2d((fl._size ? fl._size.h : rect.height) - py);
+            if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+            return {x, y};
+        }
+
+        let ggDraggingVertex = null;
+        let ggDragMoved = false;
+
+        function ggFindConstructionVertex(event) {
+            const plot = document.getElementById('plot-container');
+            if (!plot || !plot._fullLayout || !plot._fullLayout.xaxis || !plot._fullLayout.yaxis) return null;
+            const rect = plot.getBoundingClientRect();
+            const fl = plot._fullLayout;
+            const px = event.clientX - rect.left - fl._size.l;
+            const py = fl._size.h - (event.clientY - rect.top - fl._size.t);
+            let best = null, bestDistance = 14;
+            ggConstructions.forEach((obj, objectIndex) => {
+                obj.points.forEach((point, pointIndex) => {
+                    const sx = fl.xaxis.d2p(point.x);
+                    const sy = fl.yaxis.d2p(point.y);
+                    const distance = Math.hypot(sx - px, sy - py);
+                    if (distance < bestDistance) {
+                        bestDistance = distance;
+                        best = {objectIndex, pointIndex};
+                    }
+                });
+            });
+            return best;
+        }
+
+        function ggBindConstructionClicks() {
+            const plot = document.getElementById('plot-container');
+            if (!plot || plot.__ggConstructionBound) return;
+            plot.__ggConstructionBound = true;
+
+            plot.addEventListener('pointerdown', function(event) {
+                if (ggConstructionTool !== 'select' || !ggPlotReady() || event.button !== 0) return;
+                if (event.target.closest && event.target.closest('.modebar')) return;
+                const vertex = ggFindConstructionVertex(event);
+                if (!vertex) return;
+                ggDraggingVertex = vertex;
+                ggDragMoved = false;
+                plot.style.cursor = 'grabbing';
+                event.preventDefault();
+                event.stopPropagation();
+            }, true);
+
+            plot.addEventListener('pointermove', function(event) {
+                if (!ggDraggingVertex) return;
+                const p = ggGetPlotCoordinates(event);
+                if (!p) return;
+                ggDragMoved = true;
+                const obj = ggConstructions[ggDraggingVertex.objectIndex];
+                if (!obj) return;
+                obj.points[ggDraggingVertex.pointIndex] = p;
+                ggRenderConstructions();
+                plot.style.cursor = 'grabbing';
+                event.preventDefault();
+            }, true);
+
+            const finishDrag = function() {
+                if (!ggDraggingVertex) return;
+                ggDraggingVertex = null;
+                plot.style.cursor = '';
+                const status = document.getElementById('gg-tool-status');
+                if (status) status.textContent = 'Punto aggiornato: costruzione modificata';
+            };
+            plot.addEventListener('pointerup', finishDrag, true);
+            plot.addEventListener('pointercancel', finishDrag, true);
+
+            plot.addEventListener('click', function(event) {
+                if (ggDragMoved) {
+                    ggDragMoved = false;
+                    event.stopPropagation();
+                    return;
+                }
+                if (ggConstructionTool === 'select' || !ggPlotReady()) return;
+                // Ignore clicks on Plotly's toolbar.
+                if (event.target.closest && event.target.closest('.modebar')) return;
+                const p = ggGetPlotCoordinates(event);
+                if (!p) return;
+                if (ggConstructionTool === 'point') {
+                    ggConstructions.push({kind:'point', points:[p], name:`Punto ${ggConstructions.filter(o=>o.kind==='point').length+1}`});
+                    ggRenderConstructions();
+                } else if (!ggPendingPoint) {
+                    ggPendingPoint = p;
+                    const status = document.getElementById('gg-tool-status');
+                    if (status) status.textContent = `Primo punto: (${p.x.toFixed(2)}, ${p.y.toFixed(2)}). Scegli il secondo.`;
+                } else {
+                    const a = ggPendingPoint;
+                    ggPendingPoint = null;
+                    const count = ggConstructions.filter(o=>o.kind===ggConstructionTool).length + 1;
+                    ggConstructions.push({kind:ggConstructionTool, points:[a,p], name:ggConstructionTool==='segment'?`Segmento ${count}`:`Circonferenza ${count}`});
+                    ggRenderConstructions();
+                    ggSetConstructionTool(ggConstructionTool);
+                }
+            });
+        }
+
+        function ggConstructionTraces() {
+            const traces = [];
+            ggConstructions.forEach((obj, i) => {
+                const [a,b] = obj.points;
+                if (obj.kind === 'point') {
+                    traces.push({type:'scatter', mode:'markers+text', x:[a.x], y:[a.y], text:[obj.name], textposition:'top right',
+                        name:obj.name, marker:{size:10,color:'#e34b4b',line:{color:'#ffffff',width:1.5}}, hovertemplate:`${obj.name}<br>(%{x:.3f}, %{y:.3f})<extra></extra>`});
+                } else if (obj.kind === 'segment') {
+                    traces.push({type:'scatter', mode:'lines+markers', x:[a.x,b.x], y:[a.y,b.y], name:obj.name,
+                        line:{color:'#1687d9',width:3}, marker:{size:7,color:'#1687d9'}, hovertemplate:`${obj.name}<br>(%{x:.3f}, %{y:.3f})<extra></extra>`});
+                } else if (obj.kind === 'circle') {
+                    const r = Math.hypot(b.x-a.x,b.y-a.y);
+                    const xs=[], ys=[];
+                    for(let k=0;k<=120;k++){const t=2*Math.PI*k/120;xs.push(a.x+r*Math.cos(t));ys.push(a.y+r*Math.sin(t));}
+                    traces.push({type:'scatter',mode:'lines',x:xs,y:ys,name:obj.name,line:{color:'#15966b',width:2.5},
+                        hovertemplate:`${obj.name}<extra></extra>`});
+                    traces.push({type:'scatter',mode:'markers',x:[a.x],y:[a.y],name:`Centro ${obj.name}`,showlegend:false,
+                        marker:{size:7,color:'#15966b'},hovertemplate:`Centro<br>(%{x:.3f}, %{y:.3f})<extra></extra>`});
+                }
+            });
+            return traces;
+        }
+
+        function ggRenderConstructions() {
+            if (!ggPlotReady()) return;
+            const base = (document.getElementById('plot-container').data || []).filter(t => !t.meta || t.meta.ggConstruction !== true);
+            const extra = ggConstructionTraces().map(t => ({...t, meta:{ggConstruction:true}}));
+            Plotly.react('plot-container', [...base, ...extra], document.getElementById('plot-container').layout, {responsive:true});
+            const status = document.getElementById('gg-tool-status');
+            if (status) status.textContent = `${ggConstructions.length} oggetti geometrici`;
+            ggRefreshObjects([...base, ...extra]);
+        }
+
+        function ggDeleteLastConstruction() {
+            if (!ggConstructions.length) {
+                const status = document.getElementById('gg-tool-status');
+                if (status) status.textContent = 'Nessun oggetto da eliminare';
+                return;
+            }
+            ggConstructions.pop();
+            ggRenderConstructions();
+        }
+
+        // Re-attach click handling after Plotly creates/replaces the graph node.
+        document.addEventListener('DOMContentLoaded', ggBindConstructionClicks);
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const select = document.getElementById('gg-select-tool');
+            if (select) select.addEventListener('click', () => {
+                select.classList.add('active');
+                const status = document.getElementById('gg-tool-status');
+                if (status) status.textContent = 'Selezione e navigazione';
+            });
+            if (ggPlotReady()) ggRefreshObjects(document.getElementById('plot-container').data);
+        });
+
+</script>
+
+<!-- Pulsante apertura tastiera stile GeoGebra -->
+<button type="button" class="gg-kb-toggle" id="gg-kb-toggle" title="Tastiera matematica" aria-label="Tastiera matematica">
+    <i class="fas fa-keyboard"></i>
+</button>
+
+<!-- Tastiera virtuale matematica -->
+<div class="gg-keyboard" id="gg-keyboard" aria-hidden="true">
+    <div class="gg-kb-header">
+        <div class="gg-kb-tabs">
+            <button type="button" class="gg-kb-tab active" data-kb="num">123</button>
+            <button type="button" class="gg-kb-tab" data-kb="func">f(x)</button>
+            <button type="button" class="gg-kb-tab" data-kb="abc">ABC</button>
+            <button type="button" class="gg-kb-tab" data-kb="sym">αβγ</button>
+        </div>
+        <button type="button" class="gg-kb-close" id="gg-kb-close" title="Chiudi tastiera" aria-label="Chiudi">
+            <i class="fas fa-chevron-down"></i>
+        </button>
+    </div>
+    <div class="gg-kb-body" id="gg-kb-body"></div>
+</div>
+
+<script>
+(function initGeoGebraKeyboard() {
+    const toggleBtn = document.getElementById('gg-kb-toggle');
+    const closeBtn = document.getElementById('gg-kb-close');
+    const keyboard = document.getElementById('gg-keyboard');
+    const body = document.getElementById('gg-kb-body');
+    let activeInput = document.getElementById('expression');
+    let currentLayout = 'num';
+
+    const layouts = {
+        num: [
+            { l: 'x', v: 'x', c: 'op' }, { l: 'y', v: 'y', c: 'op' }, { l: 'z', v: 'z', c: 'op' },
+            { l: 'π', v: 'pi', c: 'op' }, { l: '7', v: '7', c: 'num' }, { l: '8', v: '8', c: 'num' },
+            { l: '9', v: '9', c: 'num' }, { l: '×', v: '*', c: 'op' }, { l: '÷', v: '/', c: 'op' },
+
+            { l: 'x²', v: '^2', c: 'op' }, { l: 'xⁿ', v: '^()', cursor: -1, c: 'op' }, { l: '√', v: 'sqrt()', cursor: -1, c: 'op' },
+            { l: 'e', v: 'e', c: 'op' }, { l: '4', v: '4', c: 'num' }, { l: '5', v: '5', c: 'num' },
+            { l: '6', v: '6', c: 'num' }, { l: '+', v: '+', c: 'op' }, { l: '−', v: '-', c: 'op' },
+
+            { l: '<', v: '<', c: 'op' }, { l: '>', v: '>', c: 'op' }, { l: '|x|', v: 'abs()', cursor: -1, c: 'op' },
+            { l: '=', v: '=', c: 'op' }, { l: '1', v: '1', c: 'num' }, { l: '2', v: '2', c: 'num' },
+            { l: '3', v: '3', c: 'num' }, { l: '(', v: '(', c: 'op' }, { l: ')', v: ')', c: 'op' },
+
+            { l: '≤', v: '<=', c: 'op' }, { l: '≥', v: '>=', c: 'op' }, { l: '←', act: 'left', c: 'action' },
+            { l: '→', act: 'right', c: 'action' }, { l: '0', v: '0', c: 'num' }, { l: '.', v: '.', c: 'num' },
+            { l: ',', v: ',', c: 'num' }, { l: '⌫', act: 'bksp', c: 'action' }, { l: '↵', act: 'enter', c: 'enter' }
+        ],
+        func: [
+            { l: 'sin', v: 'sin()', cursor: -1, c: 'op' }, { l: 'cos', v: 'cos()', cursor: -1, c: 'op' },
+            { l: 'tan', v: 'tan()', cursor: -1, c: 'op' }, { l: 'asin', v: 'asin()', cursor: -1, c: 'op' },
+            { l: 'acos', v: 'acos()', cursor: -1, c: 'op' }, { l: 'atan', v: 'atan()', cursor: -1, c: 'op' },
+            { l: 'sinh', v: 'sinh()', cursor: -1, c: 'op' }, { l: 'cosh', v: 'cosh()', cursor: -1, c: 'op' },
+            { l: 'tanh', v: 'tanh()', cursor: -1, c: 'op' },
+
+            { l: 'ln', v: 'ln()', cursor: -1, c: 'op' }, { l: 'log', v: 'log()', cursor: -1, c: 'op' },
+            { l: 'exp', v: 'exp()', cursor: -1, c: 'op' }, { l: 'eˣ', v: 'e^()', cursor: -1, c: 'op' },
+            { l: '10ˣ', v: '10^()', cursor: -1, c: 'op' }, { l: '√x', v: 'sqrt()', cursor: -1, c: 'op' },
+            { l: '∛x', v: 'cbrt()', cursor: -1, c: 'op' }, { l: '|x|', v: 'abs()', cursor: -1, c: 'op' },
+            { l: 'i', v: 'i', c: 'op' },
+
+            { l: 'sec', v: 'sec()', cursor: -1, c: 'op' }, { l: 'csc', v: 'csc()', cursor: -1, c: 'op' },
+            { l: 'cot', v: 'cot()', cursor: -1, c: 'op' }, { l: 'erf', v: 'erf()', cursor: -1, c: 'op' },
+            { l: 'sinc', v: 'sinc()', cursor: -1, c: 'op' }, { l: '⌊x⌋', v: 'floor()', cursor: -1, c: 'op' },
+            { l: '⌈x⌉', v: 'ceil()', cursor: -1, c: 'op' }, { l: '⌫', act: 'bksp', c: 'action' },
+            { l: '↵', act: 'enter', c: 'enter' }
+        ],
+        abc: 'abcdefghijklmnopqrstuvwxyz'.split('').map(ch => ({ l: ch, v: ch })).concat([
+            { l: '⌫', act: 'bksp', c: 'action' }
+        ]),
+        sym: [
+            { l: 'α', v: 'alpha' }, { l: 'β', v: 'beta' }, { l: 'γ', v: 'gamma' },
+            { l: 'δ', v: 'delta' }, { l: 'ε', v: 'epsilon' }, { l: 'θ', v: 'theta' },
+            { l: 'λ', v: 'lambda' }, { l: 'μ', v: 'mu' }, { l: 'π', v: 'pi' },
+            { l: 'σ', v: 'sigma' }, { l: 'φ', v: 'phi' }, { l: 'ω', v: 'omega' },
+            { l: '∞', v: 'inf' }, { l: '−∞', v: '-inf' }, { l: '≠', v: '!=' },
+            { l: '≤', v: '<=' }, { l: '≥', v: '>=' }, { l: '⌫', act: 'bksp', c: 'action' }
+        ]
+    };
+
+    document.addEventListener('focusin', (e) => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') &&
+            (e.target.type === 'text' || e.target.type === 'number' || e.target.tagName === 'TEXTAREA')) {
+            activeInput = e.target;
+        }
+    });
+
+    function getTargetInput() {
+        if (activeInput && document.body.contains(activeInput)) return activeInput;
+        return document.getElementById('expression');
+    }
+
+    function insertText(text, cursorOffset = 0) {
+        const el = getTargetInput();
+        if (!el) return;
+        el.focus();
+        const start = el.selectionStart ?? el.value.length;
+        const end = el.selectionEnd ?? el.value.length;
+        el.value = el.value.slice(0, start) + text + el.value.slice(end);
+        const pos = start + text.length + cursorOffset;
+        el.setSelectionRange(pos, pos);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    function doAction(act) {
+        const el = getTargetInput();
+        if (!el) return;
+        el.focus();
+        const start = el.selectionStart ?? el.value.length;
+        const end = el.selectionEnd ?? el.value.length;
+
+        if (act === 'bksp') {
+            if (start !== end) {
+                el.value = el.value.slice(0, start) + el.value.slice(end);
+                el.setSelectionRange(start, start);
+            } else if (start > 0) {
+                el.value = el.value.slice(0, start - 1) + el.value.slice(end);
+                el.setSelectionRange(start - 1, start - 1);
+            }
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+        } else if (act === 'left') {
+            const p = Math.max(0, start - 1);
+            el.setSelectionRange(p, p);
+        } else if (act === 'right') {
+            const p = Math.min(el.value.length, end + 1);
+            el.setSelectionRange(p, p);
+        } else if (act === 'enter') {
+            if (currentTab === 'cas') calculate('simplify');
+            else if (currentTab === 'equations') solveEquation();
+            else if (currentTab === 'systems') solveSystem();
+            else if (currentTab === 'inequalities') solveInequalityByMode();
+            else if (currentTab === 'conics') analyzeConic();
+            else if (currentTab === 'plot3d') generatePlot3D();
+            else if (currentTab === 'transforms') calculateTransform();
+            else if (currentTab === 'limit') calculate('limit');
+        }
+    }
+
+    function renderKeys(name) {
+        currentLayout = name;
+        const keys = layouts[name] || layouts.num;
+        const grid = document.createElement('div');
+        grid.className = 'gg-kb-grid';
+        keys.forEach(k => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'gg-kb-key' + (k.c ? ' ' + k.c : '');
+            btn.textContent = k.l;
+            btn.addEventListener('pointerdown', (e) => e.preventDefault());
+            btn.addEventListener('click', () => {
+                if (k.act) doAction(k.act);
+                else insertText(k.v, k.cursor || 0);
+            });
+            grid.appendChild(btn);
+        });
+        body.innerHTML = '';
+        body.appendChild(grid);
+    }
+
+    function setOpen(open) {
+        keyboard.classList.toggle('open', open);
+        toggleBtn.classList.toggle('open', open);
+        keyboard.setAttribute('aria-hidden', String(!open));
+    }
+
+    toggleBtn.addEventListener('click', () => setOpen(!keyboard.classList.contains('open')));
+    closeBtn.addEventListener('click', () => setOpen(false));
+
+    document.querySelectorAll('.gg-kb-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+            document.querySelectorAll('.gg-kb-tab').forEach(t => t.classList.remove('active'));
+            tab.classList.add('active');
+            renderKeys(tab.dataset.kb);
+        });
+    });
+
+    renderKeys('num');
+})();
+</script>
+
+<div class="modal fade" id="saveModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Salva espressione</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><label class="form-label" for="save-name">Nome</label><input id="save-name" class="form-control mb-2"><label class="form-label" for="save-expression">Espressione</label><input id="save-expression" class="form-control mb-2" readonly><label class="form-label" for="save-notes">Note</label><textarea id="save-notes" class="form-control"></textarea></div><div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Annulla</button><button class="btn btn-primary" onclick="confirmSave()">Salva</button></div></div></div></div>
+<div class="modal fade" id="eqCheatsheetModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Sintassi e formule</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body small"><ul class="mb-0"><li>Potenze <code>x^2</code>, radice <code>sqrt(x)</code></li><li>Trigonometria <code>sin(x)</code>, <code>cos(x)</code>, <code>tan(x)</code></li><li>Esponenziali e logaritmi <code>exp(x)</code>, <code>ln(x)</code></li></ul></div></div></div></div>
+<script>
+let ggIso=false, ggIsoTimer=null;
+const ggLast={};
+const ggKey=()=>currentTab==='ode'?'ode-'+currentODESubTab:currentTab;
+document.addEventListener('click',e=>{
+    const b=e.target.closest('.tab-panel.active button[onclick]');
+    if(b&&/^\s*(calculate|solve|analyze|generate|integrateTrig|evaluateAt)/.test(b.getAttribute('onclick')))ggLast[ggKey()]=b;
+},true);
+function ggRefreshPlot(){
+    if(ggLast[ggKey()]){ggLast[ggKey()].click();return;}
+    const run={cas:()=>calculate(lastAction||'simplify'),limit:()=>calculate('limit'),equations:solveEquation,systems:solveSystem,
+        inequalities:solveInequalityByMode,conics:analyzeConic,plot3d:generatePlot3D,transforms:calculateTransform,
+        fractal:generateFractal,fractal3d:generateFractal3D,'ode-symbolic':solveODESymbolic,'ode-numeric':calculateODE1,
+        'ode-pde':solvePDESymbolic,'ode-pde-num':solvePDENumeric,'ode-pde-2d':solvePDE2DWithWolfram}[ggKey()];
+    if(run)run(); else showToast('Premi prima un pulsante di calcolo','info');
+}
+function ggApplyIso(){
+    const p=document.getElementById('plot-container');
+    if(!p||!p.layout||!p.data)return;
+    if(p.data.some(t=>t.type==='surface'||t.type==='scatter3d'))Plotly.relayout(p,{'scene.aspectmode':ggIso?'data':'auto'});
+    else Plotly.relayout(p,{'yaxis.scaleanchor':ggIso?'x':false,'yaxis.scaleratio':1,'xaxis.autorange':true,'yaxis.autorange':true});
+}
+function ggMarkIso(){
+    const b=document.getElementById('gg-iso-tool');
+    b.classList.toggle('active',ggIso);b.setAttribute('aria-pressed',ggIso);
+}
+function ggToggleIso(){ggIso=!ggIso;ggMarkIso();ggApplyIso();}
+// mantiene la scala 1:1 dopo ogni nuovo grafico
+const ggPlot0=Plotly.newPlot.bind(Plotly);
+Plotly.newPlot=(...a)=>ggPlot0(...a).then(g=>{if(ggIso&&g.id==='plot-container')ggApplyIso();return g;});
+// aggiornamento automatico mentre si scrive (il CAS lo ha già)
+document.addEventListener('input',e=>{
+    if(!autoUpdateEnabled||!['limit','equations','inequalities','conics','plot3d','transforms'].includes(currentTab))return;
+    if(!e.target.closest('.tab-panel.active'))return;
+    clearTimeout(ggIsoTimer);ggIsoTimer=setTimeout(ggRefreshPlot,900);
+});
+</script>
+<script>
+function ggClearInput(){const p=document.querySelector('.tab-panel.active');const el=p&&[...p.querySelectorAll('input[type=text],textarea')].find(e=>e.offsetParent);if(el){el.value='';el.dispatchEvent(new Event('input',{bubbles:true}));el.focus();}}
+</script>
+<script>
+(function(){
+const $=q=>document.querySelector(q), head=$('.gg-menubar'), wrap=$('.main-wrapper'), panel=$('.input-panel'), out=$('.output-panel');
+const el=(tag,cls,html)=>{const e=document.createElement(tag);e.className=cls;e.innerHTML=html;return e;};
+// menu unico (hamburger) con File, Modifica, Visualizza, Aiuto
+const drops=[...head.querySelectorAll(':scope > .dropdown')], fn=drops.shift();
+const burger=el('div','dropdown','<button class="gg-menu-btn gg-burger dropdown-toggle" data-bs-toggle="dropdown" aria-label="Menu"><i class="fa-solid fa-bars"></i></button><ul class="dropdown-menu gg-dropdown fn-menu"></ul>');
+const list=burger.querySelector('ul');
+drops.forEach(d=>{const h=el('li','','<h6 class="dropdown-header"></h6>');h.firstChild.textContent=d.querySelector('button').textContent.trim();list.append(h,...d.querySelector('ul').children);d.remove();});
+head.prepend(burger);
+fn.querySelector('button').classList.add('gg-pill');
+// barra laterale
+const rail=el('nav','gg-rail',[['algebra','calculator','Algebra'],['tools','shapes','Strumenti'],['history','clock-rotate-left','Cronologia'],['saved','bookmark','Salvati']].map(([k,i,l])=>`<button type="button" data-k="${k}"${k==='algebra'?' class="active"':''}><i class="fa-solid fa-${i}"></i>${l}</button>`).join(''));
+wrap.prepend(rail);
+const resize=()=>setTimeout(()=>window.dispatchEvent(new Event('resize')),50);
+rail.onclick=e=>{
+    const b=e.target.closest('button');if(!b)return;e.stopPropagation();
+    const k=b.dataset.k;
+    if(k==='algebra'){b.classList.toggle('active',!wrap.classList.toggle('no-panel'));resize();}
+    else if(k==='tools'){b.classList.toggle('active',out.classList.toggle('tools-on'));resize();}
+    else if(k==='history')showServerHistory();
+    else openSavedPanel();
+};
+// comandi flottanti sul grafico
+const plot=()=>document.getElementById('plot-container');
+function zoom(f){
+    const g=plot(), l=g&&g._fullLayout;if(!l||!l.xaxis)return;
+    const u={};['xaxis','yaxis'].forEach(a=>{const [m,M]=l[a].range.map(Number),c=(m+M)/2,h=(M-m)*f/2;u[a+'.range']=[c-h,c+h];});
+    Plotly.relayout(g,u);
+}
+const float=(top,bottom,items)=>{const box=el('div','gg-float','');box.style.cssText=top?'top:12px':'bottom:18px';
+    items.forEach(([i,t,f])=>{const b=el('button','',`<i class="fa-solid fa-${i}"></i>`);b.type='button';b.title=t;b.onclick=f;box.append(b);});out.append(box);};
+float(true,false,[['gear','Griglia',()=>ggToggleGrid()]]);
+float(false,true,[['house','Vista iniziale',()=>ggResetView()],['magnifying-glass-plus','Ingrandisci',()=>zoom(.8)],['magnifying-glass-minus','Riduci',()=>zoom(1.25)],
+    ['expand','Schermo intero',()=>document.fullscreenElement?document.exitFullscreen():out.requestFullscreen()]]);
+const kb=el('button','gg-kb-mini','<i class="fa-solid fa-keyboard"></i>');kb.type='button';kb.title='Tastiera';
+kb.onclick=e=>{e.stopPropagation();document.getElementById('gg-kb-toggle').click();};panel.append(kb);
+// griglia fine e assi scuri nei grafici 2D
+const prev=Plotly.newPlot.bind(Plotly);
+Plotly.newPlot=(g,data,layout,cfg)=>{
+    if(layout&&!(data||[]).some(t=>t.type==='surface'||t.type==='scatter3d')){
+        const dark=document.body.classList.contains('dark-mode');
+        ['xaxis','yaxis'].forEach(a=>layout[a]=Object.assign({},layout[a],{showgrid:true,gridcolor:dark?'#475569':'#bbb',zeroline:true,zerolinecolor:dark?'#e2e8f0':'#222',zerolinewidth:1.5,minor:{showgrid:true,gridcolor:dark?'#263244':'#eee'}}));
+        layout.margin={l:35,r:10,t:10,b:30};
+    }
+    return prev(g,data,layout,cfg);
+};
+// piano cartesiano vuoto all'avvio
+window.addEventListener('load',()=>{const g=plot();if(g&&!g.data){g.innerHTML='';
+    Plotly.newPlot(g,[],{xaxis:{range:[-10,10]},yaxis:{range:[-6.5,6.5],scaleanchor:'x'}},{responsive:true,displayModeBar:false});}});
+})();
+</script>
+
 </body>
 
 </html>
