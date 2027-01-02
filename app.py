@@ -14,6 +14,10 @@ import sympy as sp
 from jobs import create_job, get_job, start_cleanup_thread
 import time
 import json
+from dotenv import load_dotenv
+load_dotenv()
+from ai_backend import registra_ai
+registra_ai(app, login_required)
 
 # Imposta limite ricorsione più alto ma sicuro
 sys.setrecursionlimit(2000)

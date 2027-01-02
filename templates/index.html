@@ -2547,7 +2547,7 @@ body,body.dark-mode{display:flex;flex-direction:column;height:100dvh;background:
 </head>
 
 <body>
-    <header class="gg-menubar"><div class="gg-brand"><i class="fa-solid fa-square-root-variable"></i><span>Analytica CAS</span></div><div class="dropdown"><button class="gg-menu-btn dropdown-toggle" data-bs-toggle="dropdown">Funzioni: <strong id="fn-current">CAS</strong></button><ul class="dropdown-menu gg-dropdown fn-menu"><li><h6 class="dropdown-header">Calcolo</h6></li><li><button type="button" class="dropdown-item fn-item active" data-tab="cas" onclick="switchTab('cas')"><i class="fa-solid fa-calculator"></i> CAS</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="limit" onclick="switchTab('limit')"><i class="fa-solid fa-arrow-right-to-bracket"></i> Limiti</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="transforms" onclick="switchTab('transforms')"><i class="fa-solid fa-wave-square"></i> Trasformate</button></li><li><h6 class="dropdown-header">Algebra</h6></li><li><button type="button" class="dropdown-item fn-item" data-tab="equations" onclick="switchTab('equations')"><i class="fa-solid fa-equals"></i> Equazioni</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="systems" onclick="switchTab('systems')"><i class="fa-solid fa-diagram-project"></i> Sistemi</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="inequalities" onclick="switchTab('inequalities')"><i class="fa-solid fa-not-equal"></i> Disequazioni</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="matrix" onclick="switchTab('matrix')"><i class="fa-solid fa-table-cells"></i> Matrici</button></li><li><h6 class="dropdown-header">Geometria e grafici</h6></li><li><button type="button" class="dropdown-item fn-item" data-tab="conics" onclick="switchTab('conics')"><i class="fa-solid fa-circle"></i> Coniche</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="plot3d" onclick="switchTab('plot3d')"><i class="fa-solid fa-cube"></i> Grafici 3D</button></li><li><h6 class="dropdown-header">Equazioni differenziali</h6></li><li><button type="button" class="dropdown-item fn-item" data-tab="ode" onclick="switchTab('ode')"><i class="fa-solid fa-chart-line"></i> ODE / PDE</button></li><li><h6 class="dropdown-header">Frattali</h6></li><li><button type="button" class="dropdown-item fn-item" data-tab="fractal" onclick="switchTab('fractal')"><i class="fa-solid fa-snowflake"></i> Frattali 2D</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="fractal3d" onclick="switchTab('fractal3d')"><i class="fa-solid fa-cubes"></i> Frattali 3D</button></li></ul></div><div class="dropdown"><button class="gg-menu-btn dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-bars me-1"></i> File</button><ul class="dropdown-menu gg-dropdown"><li><button class="dropdown-item" type="button" onclick="location.reload()"><i class="fa-solid fa-file"></i> Nuovo</button></li><li><button class="dropdown-item" type="button" onclick="openSaveDialog()"><i class="fa-solid fa-floppy-disk"></i> Salva...</button></li><li><button class="dropdown-item" type="button" onclick="openSavedPanel()"><i class="fa-solid fa-bookmark"></i> Espressioni salvate</button></li><li><button class="dropdown-item" type="button" onclick="showServerHistory()"><i class="fa-solid fa-clock-rotate-left"></i> Cronologia</button></li><li><hr class="dropdown-divider"></li><li><button class="dropdown-item" type="button" onclick="exportPlot()"><i class="fa-solid fa-image"></i> Esporta grafico (PNG)</button></li></ul></div><div class="dropdown"><button class="gg-menu-btn dropdown-toggle" data-bs-toggle="dropdown">Modifica</button><ul class="dropdown-menu gg-dropdown"><li><button class="dropdown-item" type="button" onclick="ggClearInput()"><i class="fa-solid fa-eraser"></i> Pulisci input</button></li><li><button class="dropdown-item" type="button" onclick="document.getElementById('gg-kb-toggle').click()"><i class="fa-solid fa-keyboard"></i> Tastiera virtuale</button></li></ul></div><div class="dropdown"><button class="gg-menu-btn dropdown-toggle" data-bs-toggle="dropdown">Visualizza</button><ul class="dropdown-menu gg-dropdown"><li><button class="dropdown-item" type="button" onclick="ggToggleGrid()"><i class="fa-solid fa-border-all"></i> Mostra/Nascondi griglia</button></li><li><button class="dropdown-item" type="button" onclick="ggToggleAxes()"><i class="fa-solid fa-up-down-left-right"></i> Mostra/Nascondi assi</button></li><li><button class="dropdown-item" type="button" onclick="ggRefreshPlot()"><i class="fa-solid fa-rotate"></i> Aggiorna grafico</button></li><li><button class="dropdown-item" type="button" onclick="ggToggleIso()"><i class="fa-solid fa-ruler-combined"></i> Scala isometrica 1:1</button></li><li><button class="dropdown-item" type="button" onclick="ggResetView()"><i class="fa-solid fa-magnifying-glass"></i> Ripristina zoom</button></li><li><hr class="dropdown-divider"></li><li><button class="dropdown-item" type="button" onclick="toggleTheme()"><i class="fas fa-moon" id="theme-icon"></i> Tema chiaro/scuro</button></li></ul></div><div class="dropdown"><button class="gg-menu-btn dropdown-toggle" data-bs-toggle="dropdown">Aiuto</button><ul class="dropdown-menu gg-dropdown"><li><button class="dropdown-item" type="button" onclick="showEquationCheatsheet()"><i class="fa-solid fa-book"></i> Sintassi e formule</button></li></ul></div><div class="ms-auto d-flex align-items-center gap-3"><span class="mode-badge" id="mode-badge">🔢 Modo Reale</span><div class="form-check form-switch mb-0 small"><input class="form-check-input" type="checkbox" id="auto-update-toggle" checked><label class="form-check-label" for="auto-update-toggle">Auto</label></div><div class="form-check form-switch mb-0 small"><input class="form-check-input" type="checkbox" id="complex-mode" ><label class="form-check-label" for="complex-mode">Complesso</label></div><button class="btn btn-sm btn-primary d-none" id="install-pwa-btn" onclick="installPWA()">Installa</button><div class="dropdown"><button class="gg-menu-btn dropdown-toggle" data-bs-toggle="dropdown"><i class="fas fa-user-circle"></i> {{ user.username if user else 'Ospite' }}</button><ul class="dropdown-menu gg-dropdown"><li><a class="dropdown-item" href="{{ url_for('auth.profile') }}"><i class="fas fa-id-card"></i> Profilo</a></li><li><a class="dropdown-item" href="{{ url_for('auth.logout') }}"><i class="fas fa-sign-out-alt"></i> Logout</a></li></ul></div></div></header>
+    <header class="gg-menubar"><div class="gg-brand"><i class="fa-solid fa-square-root-variable"></i><span>Analytica CAS</span></div><div class="dropdown"><button class="gg-menu-btn dropdown-toggle" data-bs-toggle="dropdown">Funzioni: <strong id="fn-current">CAS</strong></button><ul class="dropdown-menu gg-dropdown fn-menu"><li><h6 class="dropdown-header">Calcolo</h6></li><li><button type="button" class="dropdown-item fn-item active" data-tab="cas" onclick="switchTab('cas')"><i class="fa-solid fa-calculator"></i> CAS</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="ai" onclick="switchTab('ai')"><i class="fa-solid fa-wand-magic-sparkles"></i> Assistente AI</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="integrals" onclick="switchTab('integrals')"><i class="fa-solid fa-cubes"></i> Integrali multipli</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="limit" onclick="switchTab('limit')"><i class="fa-solid fa-arrow-right-to-bracket"></i> Limiti</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="transforms" onclick="switchTab('transforms')"><i class="fa-solid fa-wave-square"></i> Trasformate</button></li><li><h6 class="dropdown-header">Algebra</h6></li><li><button type="button" class="dropdown-item fn-item" data-tab="equations" onclick="switchTab('equations')"><i class="fa-solid fa-equals"></i> Equazioni</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="systems" onclick="switchTab('systems')"><i class="fa-solid fa-diagram-project"></i> Sistemi</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="inequalities" onclick="switchTab('inequalities')"><i class="fa-solid fa-not-equal"></i> Disequazioni</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="matrix" onclick="switchTab('matrix')"><i class="fa-solid fa-table-cells"></i> Matrici</button></li><li><h6 class="dropdown-header">Geometria e grafici</h6></li><li><button type="button" class="dropdown-item fn-item" data-tab="conics" onclick="switchTab('conics')"><i class="fa-solid fa-circle"></i> Coniche</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="plot3d" onclick="switchTab('plot3d')"><i class="fa-solid fa-cube"></i> Grafici 3D</button></li><li><h6 class="dropdown-header">Equazioni differenziali</h6></li><li><button type="button" class="dropdown-item fn-item" data-tab="ode" onclick="switchTab('ode')"><i class="fa-solid fa-chart-line"></i> ODE / PDE</button></li><li><h6 class="dropdown-header">Frattali</h6></li><li><button type="button" class="dropdown-item fn-item" data-tab="fractal" onclick="switchTab('fractal')"><i class="fa-solid fa-snowflake"></i> Frattali 2D</button></li><li><button type="button" class="dropdown-item fn-item" data-tab="fractal3d" onclick="switchTab('fractal3d')"><i class="fa-solid fa-cubes"></i> Frattali 3D</button></li></ul></div><div class="dropdown"><button class="gg-menu-btn dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-bars me-1"></i> File</button><ul class="dropdown-menu gg-dropdown"><li><button class="dropdown-item" type="button" onclick="location.reload()"><i class="fa-solid fa-file"></i> Nuovo</button></li><li><button class="dropdown-item" type="button" onclick="openSaveDialog()"><i class="fa-solid fa-floppy-disk"></i> Salva...</button></li><li><button class="dropdown-item" type="button" onclick="openSavedPanel()"><i class="fa-solid fa-bookmark"></i> Espressioni salvate</button></li><li><button class="dropdown-item" type="button" onclick="showServerHistory()"><i class="fa-solid fa-clock-rotate-left"></i> Cronologia</button></li><li><hr class="dropdown-divider"></li><li><button class="dropdown-item" type="button" onclick="exportPlot()"><i class="fa-solid fa-image"></i> Esporta grafico (PNG)</button></li></ul></div><div class="dropdown"><button class="gg-menu-btn dropdown-toggle" data-bs-toggle="dropdown">Modifica</button><ul class="dropdown-menu gg-dropdown"><li><button class="dropdown-item" type="button" onclick="ggClearInput()"><i class="fa-solid fa-eraser"></i> Pulisci input</button></li><li><button class="dropdown-item" type="button" onclick="document.getElementById('gg-kb-toggle').click()"><i class="fa-solid fa-keyboard"></i> Tastiera virtuale</button></li></ul></div><div class="dropdown"><button class="gg-menu-btn dropdown-toggle" data-bs-toggle="dropdown">Visualizza</button><ul class="dropdown-menu gg-dropdown"><li><button class="dropdown-item" type="button" onclick="ggToggleGrid()"><i class="fa-solid fa-border-all"></i> Mostra/Nascondi griglia</button></li><li><button class="dropdown-item" type="button" onclick="ggToggleAxes()"><i class="fa-solid fa-up-down-left-right"></i> Mostra/Nascondi assi</button></li><li><button class="dropdown-item" type="button" onclick="ggRefreshPlot()"><i class="fa-solid fa-rotate"></i> Aggiorna grafico</button></li><li><button class="dropdown-item" type="button" onclick="ggToggleIso()"><i class="fa-solid fa-ruler-combined"></i> Scala isometrica 1:1</button></li><li><button class="dropdown-item" type="button" onclick="ggResetView()"><i class="fa-solid fa-magnifying-glass"></i> Ripristina zoom</button></li><li><hr class="dropdown-divider"></li><li><button class="dropdown-item" type="button" onclick="toggleTheme()"><i class="fas fa-moon" id="theme-icon"></i> Tema chiaro/scuro</button></li></ul></div><div class="dropdown"><button class="gg-menu-btn dropdown-toggle" data-bs-toggle="dropdown">Aiuto</button><ul class="dropdown-menu gg-dropdown"><li><button class="dropdown-item" type="button" onclick="showEquationCheatsheet()"><i class="fa-solid fa-book"></i> Sintassi e formule</button></li></ul></div><div class="ms-auto d-flex align-items-center gap-3"><span class="mode-badge" id="mode-badge">🔢 Modo Reale</span><div class="form-check form-switch mb-0 small"><input class="form-check-input" type="checkbox" id="auto-update-toggle" checked><label class="form-check-label" for="auto-update-toggle">Auto</label></div><div class="form-check form-switch mb-0 small"><input class="form-check-input" type="checkbox" id="complex-mode" ><label class="form-check-label" for="complex-mode">Complesso</label></div><button class="btn btn-sm btn-primary d-none" id="install-pwa-btn" onclick="installPWA()">Installa</button><div class="dropdown"><button class="gg-menu-btn dropdown-toggle" data-bs-toggle="dropdown"><i class="fas fa-user-circle"></i> {{ user.username if user else 'Ospite' }}</button><ul class="dropdown-menu gg-dropdown"><li><a class="dropdown-item" href="{{ url_for('auth.profile') }}"><i class="fas fa-id-card"></i> Profilo</a></li><li><a class="dropdown-item" href="{{ url_for('auth.logout') }}"><i class="fas fa-sign-out-alt"></i> Logout</a></li></ul></div></div></header>
 
     <div class="main-wrapper">
         <div class="input-panel">
@@ -3001,6 +3001,38 @@ body,body.dark-mode{display:flex;flex-direction:column;height:100dvh;background:
                         </label>
                     </div>
                 </div>
+            </div>
+
+            <!-- TAB INTEGRALI MULTIPLI -->
+            <div class="tab-panel" id="tab-integrals">
+                <div class="section-title" style="color: var(--integral);">∬ Integrali multipli (numerici)</div>
+                <select id="mi-tipo" class="param-input mb-2">
+                    <option value="d">Doppio cartesiano: dy dx</option>
+                    <option value="p">Doppio polare: dr dθ</option>
+                    <option value="t">Triplo cartesiano: dz dy dx</option>
+                    <option value="c">Triplo cilindrico: dz dr dθ</option>
+                    <option value="s">Triplo sferico: dρ dφ dθ</option>
+                </select>
+                <label class="param-label" for="mi-f">Funzione integranda</label>
+                <input type="text" id="mi-f" class="expression-input mb-2" value="x*y">
+                <div id="mi-limiti"></div>
+                <small class="text-muted d-block mb-2">Prima riga = integrale esterno. Lo jacobiano è già incluso; φ si misura dall'asse z.</small>
+                <button class="action-btn action-btn-integral mb-2" onclick="calculateMultiIntegral()">Calcola integrale multiplo</button>
+
+            </div>
+
+            <!-- TAB ASSISTENTE AI -->
+            <div class="tab-panel" id="tab-ai">
+                <div class="section-title">✨ Assistente AI</div>
+                <div id="ai-chat" class="mb-2" aria-live="polite"></div>
+                <textarea id="ai-domanda" class="expression-input mb-2" aria-label="La tua domanda" placeholder="Es. Spiegami come si risolve questo integrale"></textarea>
+                <div class="form-check small mb-2">
+                    <input class="form-check-input" type="checkbox" id="ai-contesto" checked>
+                    <label class="form-check-label" for="ai-contesto">Includi l'espressione e il risultato attuali</label>
+                </div>
+                <button id="ai-invia" class="action-btn action-btn-primary mb-2" onclick="askAI()">Chiedi all'AI</button>
+                <button class="action-btn action-btn-dark mb-2" onclick="aiReset()">Nuova conversazione</button>
+                <small class="text-muted d-block">L'AI può sbagliare: controlla i conti con gli strumenti di calcolo.</small>
             </div>
 
             <!-- TAB EQUAZIONI -->
@@ -4948,6 +4980,7 @@ x - 3 < 0</textarea>
                 if (targetPanel) targetPanel.classList.add('active');
 
                 const hints = {
+                    integrals: '<i class="fas fa-info-circle me-1"></i> Integrali doppi e tripli · Trascina per ruotare il grafico',
                     fractal: '<i class="fas fa-info-circle me-1"></i> Click per zoom in · Shift+Click per zoom out',
                     fractal3d: '<i class="fas fa-info-circle me-1"></i> Usa il mouse per ruotare · Rotella per zoom',
                     equations: '<i class="fas fa-info-circle me-1"></i> Le radici reali sono marcate con ✕ sull\'asse x',
@@ -6032,10 +6065,10 @@ x - 3 < 0</textarea>
                     payload = {
                         expression: expr,
                         action: 'plot_3d_surface',
-                        x_range_min: parseFloat(document.getElementById('plot3d-xmin').value) || -5,
-                        x_range_max: parseFloat(document.getElementById('plot3d-xmax').value) || 5,
-                        y_range_min: parseFloat(document.getElementById('plot3d-ymin').value) || -5,
-                        y_range_max: parseFloat(document.getElementById('plot3d-ymax').value) || 5,
+                        x_range_min: ggNum('plot3d-xmin', -5),
+                        x_range_max: ggNum('plot3d-xmax', 5),
+                        y_range_min: ggNum('plot3d-ymin', -5),
+                        y_range_max: ggNum('plot3d-ymax', 5),
                         resolution, colorscale,
                         use_complex: document.getElementById('plot3d-complex').checked,
                         equal_aspect_3d: equalAspect3D,
@@ -6050,10 +6083,10 @@ x - 3 < 0</textarea>
                         expression: 'parametric',
                         action: 'plot_3d_parametric_surface',
                         expr_x: parx, expr_y: pary, expr_z: parz,
-                        u_min: parseFloat(document.getElementById('plot3d-u-min').value) || 0,
-                        u_max: parseFloat(document.getElementById('plot3d-u-max').value) || 6.2832,
-                        v_min: parseFloat(document.getElementById('plot3d-v-min').value) || 0,
-                        v_max: parseFloat(document.getElementById('plot3d-v-max').value) || 3.1416,
+                        u_min: ggNum('plot3d-u-min', 0),
+                        u_max: ggNum('plot3d-u-max', 6.2832),
+                        v_min: ggNum('plot3d-v-min', 0),
+                        v_max: ggNum('plot3d-v-max', 3.1416),
                         resolution: Math.min(resolution, 80), colorscale,
                         equal_aspect_3d: equalAspect3D,
                         complex_mode: false
@@ -6067,8 +6100,8 @@ x - 3 < 0</textarea>
                         expression: 'parametric_curve',
                         action: 'plot_3d_parametric_curve',
                         expr_x: curx, expr_y: cury, expr_z: curz,
-                        t_min: parseFloat(document.getElementById('plot3d-t-min').value) || 0,
-                        t_max: parseFloat(document.getElementById('plot3d-t-max').value) || 12.5664,
+                        t_min: ggNum('plot3d-t-min', 0),
+                        t_max: ggNum('plot3d-t-max', 12.5664),
                         resolution: Math.max(100, resolution * 8),
                         equal_aspect_3d: equalAspect3D,
                         complex_mode: false
@@ -7323,6 +7356,23 @@ x - 3 < 0</textarea>
             // RENDER GRAFICO (versione di sicurezza se non esiste)
             // =========================================================================
 
+            // coordinate costanti (es. Z = 0) possono arrivare come numero singolo: le estende
+            function ggNormalize3D(d) {
+                const arr = ['x','y','z'].map(k => d[k]).filter(v => Array.isArray(v) && v.length > 1);
+                if (!arr.length) return d;
+                const forma = arr.find(v => Array.isArray(v[0])) || arr[0];
+                const curva = !Array.isArray(forma[0]);
+                const out = { ...d, is_curve: d.is_curve || curva };
+                for (const k of ['x','y','z']) {
+                    let v = d[k];
+                    if (Array.isArray(v) && v.length > 1) continue;
+                    while (Array.isArray(v)) v = v[0];
+                    const c = Number(v) || 0;
+                    out[k] = curva ? forma.map(() => c) : forma.map(r => r.map(() => c));
+                }
+                return out;
+            }
+
             function renderPlot(plotData) {
                 const plotArea = document.getElementById('plot-area');
                 const plotContainer = document.getElementById('plot-container');
@@ -7387,6 +7437,7 @@ x - 3 < 0</textarea>
                 // CASO 2: GRAFICO 3D (superficie, curva, parametrica)
                 // ═══════════════════════════════════════════════════════════
                 if (plotData.is_3d) {
+                    plotData = ggNormalize3D(plotData);
                     let trace;
 
                     if (plotData.is_curve || plotData.surface_type === 'curve') {
@@ -8138,7 +8189,7 @@ document.addEventListener('click',e=>{
 },true);
 function ggRefreshPlot(){
     if(ggLast[ggKey()]){ggLast[ggKey()].click();return;}
-    const run={cas:()=>calculate(lastAction||'simplify'),limit:()=>calculate('limit'),equations:solveEquation,systems:solveSystem,
+    const run={integrals:calculateMultiIntegral,cas:()=>calculate(lastAction||'simplify'),limit:()=>calculate('limit'),equations:solveEquation,systems:solveSystem,
         inequalities:solveInequalityByMode,conics:analyzeConic,plot3d:generatePlot3D,transforms:calculateTransform,
         fractal:generateFractal,fractal3d:generateFractal3D,'ode-symbolic':solveODESymbolic,'ode-numeric':calculateODE1,
         'ode-pde':solvePDESymbolic,'ode-pde-num':solvePDENumeric,'ode-pde-2d':solvePDE2DWithWolfram}[ggKey()];
@@ -8164,6 +8215,25 @@ document.addEventListener('input',e=>{
     if(!e.target.closest('.tab-panel.active'))return;
     clearTimeout(ggIsoTimer);ggIsoTimer=setTimeout(ggRefreshPlot,900);
 });
+</script>
+<script>
+// valore di un intervallo: accetta numeri (anche 0) ed espressioni con pi, es. 2*pi o -pi/2
+function ggNum(id,predefinito){
+    const t=document.getElementById(id).value.trim().toLowerCase().replace(/π/g,'pi').replace(/,/g,'.');
+    if(t&&/^(pi|[0-9.+\-*/() ])+$/.test(t)&&!t.includes('**')){
+        try{const v=Function('"use strict";return ('+t.replace(/(\d)\s*pi/g,'$1*pi').replace(/pi/g,'Math.PI')+')')();if(Number.isFinite(v))return v;}catch(e){}
+    }
+    showToast('Intervallo non valido: uso '+predefinito,'warning');
+    return predefinito;
+}
+// mostra i campi del tipo di grafico 3D scelto
+function ggPlot3DFields(){
+    const tipo=document.getElementById('plot3d-type').value;
+    for(const [k,id] of [['surface','plot3d-surface-inputs'],['parametric_surface','plot3d-parametric-surface-inputs'],['parametric_curve','plot3d-parametric-curve-inputs']])
+        document.getElementById(id).style.display=tipo===k?'':'none';
+}
+document.getElementById('plot3d-type').addEventListener('change',()=>{ggPlot3DFields();delete ggLast.plot3d;});
+ggPlot3DFields();
 </script>
 <script>
 function ggClearInput(){const p=document.querySelector('.tab-panel.active');const el=p&&[...p.querySelectorAll('input[type=text],textarea')].find(e=>e.offsetParent);if(el){el.value='';el.dispatchEvent(new Event('input',{bubbles:true}));el.focus();}}
@@ -8221,6 +8291,137 @@ window.addEventListener('load',()=>{const g=plot();if(g&&!g.data){g.innerHTML=''
 })();
 </script>
 
+<script>
+// ===== INTEGRALI MULTIPLI (numerici, nel browser) =====
+const miTipi={
+    d:{v:['x','y'],d:[['0','1'],['0','x']]},
+    p:{v:['θ','r'],d:[['0','2*pi'],['0','1']]},
+    t:{v:['x','y','z'],d:[['0','1'],['0','1-x'],['0','1-x-y']]},
+    c:{v:['θ','r','z'],d:[['0','2*pi'],['0','1'],['0','1-r^2']]},
+    s:{v:['θ','φ','ρ'],d:[['0','2*pi'],['0','pi'],['0','1']]}
+};
+// interprete sicuro: niente eval, solo numeri, variabili e funzioni note
+function miCompila(testo,ammesse){
+    const s=String(testo).toLowerCase().replace(/π/g,'pi').replace(/θ/g,'theta').replace(/φ/g,'phi').replace(/ρ/g,'rho').replace(/\*\*/g,'^');
+    const tk=s.match(/\d+(\.\d+)?|\.\d+|[a-z]+|\S/g)||[];
+    const F={sin:Math.sin,cos:Math.cos,tan:Math.tan,asin:Math.asin,acos:Math.acos,atan:Math.atan,sinh:Math.sinh,cosh:Math.cosh,tanh:Math.tanh,sqrt:Math.sqrt,exp:Math.exp,ln:Math.log,log:Math.log,abs:Math.abs};
+    let i=0;
+    const vuole=c=>{if(tk[i++]!==c)throw new Error(`Manca "${c}" in "${testo}"`);};
+    const somma=()=>{let a=prodotto();while(tk[i]==='+'||tk[i]==='-'){const op=tk[i++],l=a,r=prodotto();a=op==='+'?v=>l(v)+r(v):v=>l(v)-r(v);}return a;};
+    const prodotto=()=>{let a=segno();for(;;){const t=tk[i];let op='*';if(t==='*'||t==='/'){op=t;i++;}else if(!t||!/^[a-z0-9.(]/.test(t))return a;
+        const l=a,r=segno();a=op==='*'?v=>l(v)*r(v):v=>l(v)/r(v);}};
+    const segno=()=>{if(tk[i]==='-'){i++;const a=segno();return v=>-a(v);}if(tk[i]==='+'){i++;return segno();}return potenza();};
+    const potenza=()=>{const b=atomo();if(tk[i]!=='^')return b;i++;const e=segno();return v=>Math.pow(b(v),e(v));};
+    const atomo=()=>{const t=tk[i++];
+        if(t==='('){const a=somma();vuole(')');return a;}
+        if(/^[\d.]/.test(t||'')){const n=Number(t);return ()=>n;}
+        if(Object.hasOwn(F,t)){vuole('(');const a=somma();vuole(')');return v=>F[t](a(v));}
+        if(t==='pi')return ()=>Math.PI;
+        if(t==='e')return ()=>Math.E;
+        if(ammesse.includes(t))return v=>v[t];
+        throw new Error(`Simbolo non ammesso "${t??'fine'}" in "${testo}"`);};
+    const f=somma();
+    if(i<tk.length)throw new Error(`Non capisco "${tk[i]}" in "${testo}"`);
+    return f;
+}
+const miNome={'θ':'theta','φ':'phi','ρ':'rho'};
+function miCoord(tipo,v){
+    if(tipo==='p'||tipo==='c'){v.x=v.r*Math.cos(v.theta);v.y=v.r*Math.sin(v.theta);return v.r;}
+    if(tipo==='s'){const q=v.rho*Math.sin(v.phi);v.x=q*Math.cos(v.theta);v.y=q*Math.sin(v.theta);v.z=v.rho*Math.cos(v.phi);v.r=q;return v.rho*v.rho*Math.sin(v.phi);}
+    return 1;
+}
+function miPrepara(tipo,testoF,limiti){
+    const nomi=miTipi[tipo].v.map(n=>miNome[n]||n);
+    const tutte={d:['x','y'],p:['x','y','r','theta'],t:['x','y','z'],c:['x','y','z','r','theta'],s:['x','y','z','r','theta','phi','rho']}[tipo];
+    return {tipo,nomi,f:miCompila(testoF,tutte),lim:limiti.map((c,k)=>c.map(t=>miCompila(t,nomi.slice(0,k))))};
+}
+// Gauss-Legendre a 8 nodi, m sottointervalli per variabile
+const miGL=[[.1834346424956498,.362683783378362],[.525532409916329,.3137066458778873],[.7966664774136267,.2223810344533745],[.9602898564975363,.1012285362903763]].flatMap(([x,w])=>[[x,w],[-x,w]]);
+function miIntegra(p,m){
+    // il cambio di variabile (3u-u³)/2 attenua le singolarità agli estremi (es. sqrt(1-x^2))
+    const nodi=[];
+    for(let j=0;j<m;j++)for(const [x,w] of miGL){const u=-1+(2*j+1+x)/m;nodi.push([(3*u-u*u*u)/2,1.5*(1-u*u)*w/m]);}
+    const v={};
+    const livello=k=>{
+        if(k===p.nomi.length){const j=miCoord(p.tipo,v),y=p.f(v)*j;if(!Number.isFinite(y))throw new Error('La funzione non è definita in tutto il dominio');return y;}
+        const a=p.lim[k][0](v),b=p.lim[k][1](v);
+        if(!Number.isFinite(a)||!Number.isFinite(b))throw new Error('Un estremo di integrazione non è definito');
+        const c=(a+b)/2,h=(b-a)/2;let S=0;
+        for(const [t,w] of nodi){v[p.nomi[k]]=c+h*t;S+=w*livello(k+1);}
+        return S*h;
+    };
+    return livello(0);
+}
+function miGrafico(p){
+    const N=p.nomi.length===2?40:13,v={},pt=[];
+    const punto=(k,i)=>{const a=p.lim[k][0](v),b=p.lim[k][1](v);v[p.nomi[k]]=a+(b-a)*i/N;};
+    if(p.nomi.length===2){
+        const X=[],Y=[],Z=[];
+        for(let i=0;i<=N;i++){const rx=[],ry=[],rz=[];punto(0,i);
+            for(let j=0;j<=N;j++){punto(1,j);miCoord(p.tipo,v);rx.push(v.x);ry.push(v.y);rz.push(p.f(v));}
+            X.push(rx);Y.push(ry);Z.push(rz);}
+        pt.push({type:'surface',x:X,y:Y,z:Z,colorscale:'Viridis'});
+    }else{
+        const X=[],Y=[],Z=[],C=[];
+        for(let i=0;i<=N;i++){punto(0,i);for(let j=0;j<=N;j++){punto(1,j);for(let k=0;k<=N;k++){punto(2,k);miCoord(p.tipo,v);X.push(v.x);Y.push(v.y);Z.push(v.z);C.push(p.f(v));}}}
+        pt.push({type:'scatter3d',mode:'markers',x:X,y:Y,z:Z,marker:{size:2.5,color:C,colorscale:'Viridis',showscale:true,opacity:.6}});
+    }
+    Plotly.newPlot('plot-container',pt,{margin:{l:0,r:0,t:0,b:0},scene:{aspectmode:'data'}},{responsive:true});
+}
+function calculateMultiIntegral(){
+    const out=document.getElementById('math-output'),tipo=document.getElementById('mi-tipo').value;
+    try{
+        const lim=[...document.querySelectorAll('#mi-limiti .row')].map(r=>[...r.querySelectorAll('input')].map(e=>e.value));
+        const p=miPrepara(tipo,document.getElementById('mi-f').value,lim);
+        const m=p.nomi.length===2?6:2,grezzo=miIntegra(p,m),I=miIntegra(p,2*m),err=Math.abs(I-grezzo);
+        const num=Math.abs(I)<1e-12?'0':String(Number(I.toPrecision(10)));
+        out.innerHTML='<div></div><small class="text-muted"></small>';
+        katex.render((p.nomi.length===2?'\\iint_D':'\\iiint_E')+' f\\,'+(p.nomi.length===2?'dA':'dV')+'\\approx '+num,out.firstChild,{displayMode:true});
+        out.lastChild.textContent=err>1e-6*Math.max(1,Math.abs(I))?`Attenzione, precisione bassa: errore stimato ${err.toExponential(1)}`:'Valore numerico (quadratura di Gauss)';
+        document.getElementById('steps-container').style.display='none';
+        miGrafico(p);
+    }catch(e){out.innerHTML='<div class="alert alert-danger"></div>';out.firstChild.textContent=e.message;}
+}
+function miCampi(){
+    const t=miTipi[document.getElementById('mi-tipo').value];
+    document.getElementById('mi-limiti').innerHTML=t.v.map((n,k)=>'<div class="row g-2 mb-2">'+['da','a'].map((q,j)=>`<div class="col-6"><label class="param-label">${n} ${q}</label><input type="text" class="param-input" aria-label="${n} ${q}" value="${t.d[k][j]}"></div>`).join('')+'</div>').join('');
+}
+if(typeof document!=='undefined'){document.getElementById('mi-tipo').addEventListener('change',miCampi);miCampi();}
+</script>
+<script>
+// ===== ASSISTENTE AI (la chiave API resta sul server) =====
+let aiStoria=[];
+function aiMessaggio(chi,testo){
+    const d=document.createElement('div');d.className='step-item';d.style.whiteSpace='pre-wrap';
+    const b=document.createElement('strong');b.textContent=chi+': ';d.append(b);
+    // testo sempre come testo; solo le parti tra $...$ passano da KaTeX
+    testo.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+\$)/).forEach((p,i)=>{
+        if(i%2===0){d.append(p);return;}
+        const s=document.createElement('span'),blocco=p.startsWith('$$'),n=blocco?2:1;
+        katex.render(p.slice(n,-n),s,{displayMode:blocco,throwOnError:false});d.append(s);
+    });
+    document.getElementById('ai-chat').append(d);d.scrollIntoView({block:'nearest'});
+}
+function aiReset(){aiStoria=[];document.getElementById('ai-chat').textContent='';}
+async function askAI(){
+    const campo=document.getElementById('ai-domanda'),btn=document.getElementById('ai-invia'),domanda=campo.value.trim();
+    if(!domanda||btn.disabled)return;
+    let contenuto=domanda;
+    if(document.getElementById('ai-contesto').checked){
+        const out=document.getElementById('math-output');
+        const tex=out.querySelector('annotation');
+        contenuto+=`\n\n[Espressione nel CAS: ${document.getElementById('expression').value}]`+(tex?`\n[Ultimo risultato: ${tex.textContent}]`:'');
+    }
+    const messaggi=[...aiStoria.slice(-10),{role:'user',content:contenuto}];
+    aiMessaggio('Tu',domanda);campo.value='';btn.disabled=true;btn.textContent='Sto pensando…';
+    try{
+        const data=await safeFetchJSON('/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:messaggi})});
+        aiStoria=[...messaggi,{role:'assistant',content:data.reply}];
+        aiMessaggio('AI',data.reply);
+    }catch(e){aiMessaggio('Errore',e.message);campo.value=domanda;}
+    finally{btn.disabled=false;btn.textContent="Chiedi all'AI";}
+}
+</script>
 </body>
 
 </html>
